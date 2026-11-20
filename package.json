@@ -1,0 +1,28 @@
+{
+  "name": "bravo-airways-v2",
+  "version": "2.0.0",
+  "description": "Bravo Airways v2 - multiplayer airline management sim, 1981-2031",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "sim": "node tools/balance.mjs",
+    "test": "node tools/balance.mjs --quick"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "d3-array": "^3.2.5",
+    "d3-geo": "^3.1.2",
+    "express": "^5.3.0",
+    "htm": "^3.1.1",
+    "pg": "^8.23.1",
+    "preact": "^11.2.0",
+    "topojson-client": "^3.1.0",
+    "us-atlas": "^3.0.1",
+    "world-atlas": "^2.0.2",
+    "ws": "^8.23.0"
+  }
+}
