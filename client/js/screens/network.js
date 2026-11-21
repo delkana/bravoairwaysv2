@@ -188,6 +188,21 @@ function NetMap({ st, me, tailLegs, selAp, selRoute, focus, onAirport, onRoute, 
   const [detail, setDetail] = useState(null);
   const [err, setErr] = useState(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // full screen: the map fills the window (and asks the browser for real full screen where it is allowed); Esc or the button brings it back
+  const [full, setFullRaw] = useState(false);
+  const setFull = (on) => {
+    setFullRaw(on);
+    try { if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {}); } catch { /* the window-filling view works without it */ }
+  };
+  useEffect(() => {
+    if (!full) return undefined;
+    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.overlay')) setFull(false); };
+    const fs = () => { if (!document.fullscreenElement) setFullRaw(false); };
+    document.addEventListener('keydown', key); document.addEventListener('fullscreenchange', fs);
+    document.documentElement.classList.add('nsf-map-open');
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', fs); document.documentElement.classList.remove('nsf-map-open'); };
+  }, [full]);
+  useEffect(() => () => { try { if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {}); } catch { /* ignore */ } }, []);
   const [view, setViewRaw] = useState(() => (local.get('nsf.map.proj') === 'flat' ? 'flat' : 'globe'));
   const [opt, setOptRaw] = useState(() => ({ small: true, rivals: true, limits: false, color: 'lf', width: 'seats', ...(local.get('nsf.map.opt') || {}) }));
   const [hidden, setHidden] = useState(() => new Set());
@@ -697,7 +712,7 @@ function NetMap({ st, me, tailLegs, selAp, selRoute, focus, onAirport, onRoute, 
   const chip = (key, label, title) => html`<button type="button" class=${cx('chip nsf-toggle', opt[key] && 'on')} aria-pressed=${String(!!opt[key])} title=${title} onClick=${() => setOpt({ [key]: !opt[key] })}><span class="pip"></span>${label}</button>`;
   const rivals = layers?.rivals || [];
   const globe = view !== 'flat';
-  return html`<div class="nsf-map" ref=${wrap}>
+  return html`<div class=${cx('nsf-map', full && 'full')} ref=${wrap}>
     <canvas ref=${canvas} style=${{ width: size.w + 'px', height: size.h + 'px' }} role="img" aria-label="Route map. Use the fleet panel and the tables on the Routes screen for the same information as text."
       onPointerDown=${onDown} onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${onUp} onPointerLeave=${clearHover} onDblClick=${(e) => { const [sx, sy] = local2(e); zoomAt(1.8, sx, sy); }}></canvas>
     ${!geo && !err && html`<div class="nsf-map-msg"><${Spinner} /> Loading the map…</div>`}
@@ -716,6 +731,7 @@ function NetMap({ st, me, tailLegs, selAp, selRoute, focus, onAirport, onRoute, 
         <option value="seats">Weekly seats</option><option value="flights">Weekly flights</option></select></label>
     </div>
     <div class="nsf-map-zoom">
+      <${Btn} icon=${true} small=${true} tip=${full ? 'Leave full screen (Esc)' : 'Full screen: the map fills the window. Esc brings the panels back.'} tipPos="left" aria-label=${full ? 'Leave full screen' : 'Full screen map'} aria-pressed=${String(full)} onClick=${() => setFull(!full)}>${full ? '✕' : '⤢'}<//>
       <${Btn} icon=${true} small=${true} tip="Zoom in" tipPos="left" aria-label="Zoom in" onClick=${() => zoomAt(1.5, size.w / 2, size.h / 2)}>+<//>
       <${Btn} icon=${true} small=${true} tip="Zoom out" tipPos="left" aria-label="Zoom out" onClick=${() => zoomAt(1 / 1.5, size.w / 2, size.h / 2)}>−<//>
       <${Btn} icon=${true} small=${true} tip=${globe ? 'Back to your main hub' : 'Reset the view'} tipPos="left" aria-label="Reset the view" onClick=${reset}>⟲<//>
