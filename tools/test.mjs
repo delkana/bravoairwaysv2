@@ -385,3 +385,37 @@ test('a locked aircraft keeps its times when the hub is aligned to its banks', (
   for (const r0 of a.routes.slice(0, 6)) applyAction(g, a, user(1), { type: 'rtAdd', a: r0.a, b: r0.b, n: 1 }); assert.equal(snap(keep), before, 'the automatic assign tool changed a locked aircraft');
   ok(applyAction(g, a, user(1), { type: 'tailLock', planeIds: keep.map((p) => p.id), on: false })); assert.ok(!a.fleet.some((p) => p.lock));
 });
+
+test('style readout, unbundled fees, city fit by type and deputy presets', async () => {
+  const { styleOf } = await import('../server/sim/view.js');
+  const { feeRevenue, bagBias, serviceScore, onboardTake } = await import('../server/sim/policy.js');
+  const { startFit } = await import('../server/sim/state.js');
+  const g = mk({ eventMode: 'calm' });
+  const mkAir = (i, name, code, home, arch) => { const a = foundAirline(g, user(i), { name, code, ctry: 'US', home, archetype: arch, preset: fleetPresets(arch)[0].id }); ok(applyAction(g, a, user(i), { type: 'draft', hub: home })); return a; };
+  const tr = mkAir(1, 'Trunk Line', 'TL', 'ATL', 'trunk'), lo = mkAir(2, 'Local Line', 'LL', 'DEN', 'local'), su = mkAir(3, 'Cheap Jet', 'CJ', 'BWI', 'startup');
+  const s = [su, lo, tr].map((a) => styleOf(g, a)); if (process.env.SHOW) console.log(s.map((x) => `${x.score} ${x.label}`), s[0].parts.map((p) => `${p.k} ${p.v}`).join(' '));
+  assert.ok(s[0].score < s[1].score && s[1].score < s[2].score, `style order startup < local < trunk: ${s.map((x) => x.score)}`);
+  assert.equal(s[0].label, 'Low-cost'); assert.equal(s[2].label, 'Full-service'); assert.equal(s[1].label, 'Hybrid');
+  assert.ok(s[0].parts.length === 8 && Math.abs(s[0].parts.reduce((x, p) => x + p.w, 0) - 1) < 1e-9);
+  // fees: revenue per passenger, a dearer-looking fare, a lower service score; charging for everything reads as ultra-low-cost
+  const rev0 = feeRevenue(su), bias0 = bagBias(su, g.t), svc0 = serviceScore(su);
+  for (const [k, v] of [['bagFee', 30], ['seatFee', 15], ['carryOnFee', 35], ['onboard', 8]]) ok(applyAction(g, su, user(3), { type: 'policy', key: k, value: v }));
+  assert.ok(feeRevenue(su) > rev0 + 25 && bagBias(su, g.t) > bias0 + 0.3 && serviceScore(su) <= svc0);
+  assert.ok(onboardTake(9) * 9 > onboardTake(3) * 3 && onboardTake(9) * 9 > onboardTake(12) * 12 * 0.99, 'on-board takings peak at a middling price');
+  assert.equal(styleOf(g, su).label, 'Ultra-low-cost');
+  assert.equal(applyAction(g, su, user(3), { type: 'policy', key: 'seatFee', value: 'abc' }).ok, false);
+  const view = buildView(g, user(3));
+  assert.ok(view.me.style.score === styleOf(g, su).score && view.me.feeInfo.perPax > 25 && view.airlines.every((a) => a.style && a.style.label));
+  // every month's books add up with the fees in them
+  for (let i = 0; i < 14; i++) runTurn(g);
+  const v2 = buildView(g, user(1)); assert.ok(v2.airlines.every((a) => a.unit && a.unit.casm > 0 && a.unit.rasm > 0 && a.unit.fare > 0));
+  assert.ok(su.fin.m.at(-1).anc > 0, 'fee revenue reaches the books'); finite(su.fin.m.at(-1), 'fin.');
+  // the city note covers all three kinds of airline
+  const f = startFit(ap('DEN')); assert.ok(['strong', 'fair', 'hard'].includes(f.trunk) && f.local === 'strong' && f.startup === 'strong');
+  assert.notEqual(startFit(ap('LGA')).startup, 'strong'); assert.ok(staticData().airports.find((a) => a.id === 'DEN').fit.local);
+  // one choice instead of seven switches
+  ok(applyAction(g, lo, user(2), { type: 'deputyPreset', preset: 'handsoff' })); assert.ok(lo.pol.deputies.growth != null && lo.pol.deputies.renew != null && lo.pol.deputies.pricing);
+  ok(applyAction(g, lo, user(2), { type: 'deputyPreset', preset: 'handson' })); assert.ok(!lo.pol.deputies.pricing && !lo.pol.deputies.lfRule && lo.pol.deputies.solvency && lo.routes.every((r) => !r.auto));
+  ok(applyAction(g, lo, user(2), { type: 'deputyPreset', preset: 'balanced' })); assert.ok(lo.pol.deputies.pricing && lo.pol.deputies.growth == null);
+  assert.equal(applyAction(g, lo, user(2), { type: 'deputyPreset', preset: 'x' }).ok, false);
+});

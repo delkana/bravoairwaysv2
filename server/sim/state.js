@@ -111,6 +111,15 @@ export function trunkFit(home) {
   return { score, fit, why: fit === 'strong' ? null : slots && score >= 6 ? 'slots' : m.leis >= 0.55 ? 'leisure' : 'small' };
 }
 
+/** the same question for all three kinds of airline: { trunk, local, startup } each 'strong' | 'fair' | 'hard', with a reason for anything short of strong */
+export function startFit(home) {
+  const m = W.metros[home.metroIdx], size = m.od * metroGrowth(m, 0), slots = !!home.slot;
+  const tf = trunkFit(home);
+  const grade = (score, hi, lo) => (score >= hi && !slots ? 'strong' : score >= lo ? 'fair' : 'hard');
+  const local = grade(size * (0.6 + 0.4 * m.biz) * (home.ctry === 'CA' ? 1.5 : 1), 2.2, 0.9), startup = grade(size * (home.ctry === 'CA' ? 1.5 : 1), 1.6, 0.6);
+  const why = (g) => (g === 'strong' ? null : slots ? 'slots' : 'small');
+  return { trunk: tf.fit, trunkWhy: tf.why, local, localWhy: why(local), startup, startupWhy: why(startup) };
+}
 export const caTrunkScale = (home) => clamp(0.6 + 0.06 * trunkFit(home).score, 0.7, 1);
 
 /** Founding creates the company and its aircraft. Hubs, routes and timetables are the player's to build. */

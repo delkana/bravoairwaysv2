@@ -342,6 +342,15 @@ function applyActionInner(game, air, user, a) {
       air.alignUndo = null; afterSchedule(game, air);
       return done(`Restored the previous timetable of ${n} aircraft at ${u.ap}.`);
     }
+    case 'deputyPreset': { // one choice instead of seven switches
+      const d = air.pol.deputies, k = String(a.preset);
+      if (k === 'handsoff') Object.assign(d, { pricing: true, lfRule: true, leaseRenew: true, fleet: true, solvency: true, growth: d.growth ?? 0, renew: d.renew ?? 24 });
+      else if (k === 'balanced') Object.assign(d, { pricing: true, lfRule: true, leaseRenew: true, fleet: true, solvency: true, growth: null, renew: null });
+      else if (k === 'handson') Object.assign(d, { pricing: false, lfRule: false, leaseRenew: true, fleet: false, solvency: true, growth: null, renew: null });
+      else return fail('Unknown preset.');
+      for (const r of air.routes) { if (k === 'handson') r.auto = false; else { r.auto = true; if (k === 'handsoff') r.lfRule = true; } }
+      return done(k === 'handsoff' ? 'Deputies run the airline: fares, frequencies, new routes, fleet renewal and leases. You can still change anything yourself.' : k === 'balanced' ? 'Deputies set fares and frequencies and keep the airline solvent; opening routes and renewing the fleet are yours.' : 'You set fares and frequencies yourself. Deputies only renew leases and step in if the airline is about to run out of cash.');
+    }
     case 'tailLock': { // a locked aircraft keeps its timetable: bank alignment and the automatic assign tools pass it by (editing it by hand still works)
       const ids = new Set(Array.isArray(a.planeIds) ? a.planeIds.map(String) : a.planeId ? [String(a.planeId)] : []);
       const list = air.fleet.filter((p) => ids.has(p.id)); if (!list.length) return fail('Pick an aircraft.');

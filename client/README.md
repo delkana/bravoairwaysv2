@@ -240,6 +240,11 @@ Classes
 
 - `screens/_renew.js` — `RenewControl { store, compact }`: the fleet-renewal deputy (`policy { key: 'deputies.renew', value: age 10–40 | null }`, state `me.pol.deputies.renew`), as a list item in Commercial › Deputies
   and as a compact row on Fleet › Aircraft; `renewSummary(me, age)` → how many scheduled aircraft are older than the age, average fleet age, idle younger aircraft beyond `me.spareTarget`.
+- `screens/_renew.js` — `DeputyPresets { store, compact }`: the three-way "How much should deputies do?" choice (action `deputyPreset { preset: 'handsoff' | 'balanced' | 'handson' }`), on Home's checklist and
+  Commercial › Deputies; `presetOf(me)` → the preset the switches match, or null. It asks first when a preset would rewrite per-route switches.
+- `screens/_rcpf.js` — fees: `policy.fees()` (the engine's coefficients from `staticData.fees`; never hard-code them), `policy.feeRevenue / feeBias / feeBiasOne / feeRevenueOne / feeNorm / feeServiceParts / feeExtra`;
+  `serviceScore(product, fees)` and `serviceParts` take the policy object (or a bare bag fee). Style and positioning: `StyleBadge { airline }`, `StyleStrip { airlines, meId }` (everyone on the low-cost ↔ full-service
+  line), `PositionChart { airlines, meId }` (cost against revenue per seat-mile with the break-even diagonal; `airline.unit` is null until a month has flown), `STYLE_ZONES`.
 - Fleet › Aircraft "Replace aircraft on timetables…" (`SwapDialog` in `screens/fleet.js`): action `fleetSwap { fromModel | planeIds, toModel, dispose, useSpares, preview }`. The dry run is fetched with
   `api.gpost('action', { …, preview: true })` (no toast, no refetch); only Apply goes through `store.act`.
 - Airline identity: `found` takes optional `icao` (3 letters) and `callsign` (the founding wizard shows what the server would generate as placeholders); the owner edits them with action

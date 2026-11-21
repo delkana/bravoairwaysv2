@@ -26,6 +26,8 @@ function ctx() {
   const W = g?.window ?? null;
   return { st, S, P, L, H, g, w, me, k, y, rm, rmNext, last, live, W, $: (x) => (x == null ? '—' : money(x * k)), rt: (months) => (g ? realTimeFor(months, g) : ''), clock: g?.settings?.turnMode === 'clock' };
 }
+/** what the rest of the industry charges for a fee this year (me.feeInfo.norms, 2020 dollars), as a tooltip row */
+const feeNormRow = (c, key) => { const n = c.me?.feeInfo?.norms?.[key]; return n == null ? null : [`Other airlines charge, ${c.y}`, n > 0 ? usd(n * c.k) : 'nothing']; };
 const win = (c, mult = 1) => (c.W ? `${plural('month', Math.round(c.W * mult))}${c.clock ? ` (${c.rt(Math.round(c.W * mult))})` : ''}` : 'one decision window');
 
 export const CATS = [['results', 'Reading the results'], ['fares', 'Fares and demand'], ['network', 'Network, slots and gates'], ['schedule', 'Timetables and banks'], ['fleet', 'Fleet'],
@@ -67,7 +69,7 @@ export const GLOSSARY = {
     body: (c) => ['Target: 50, plus service score above 3, punctuality above 80%, cabin & ground morale, a lounge and newer premium cabins; minus cancellations and a fleet older than 12 years.',
       'A maintenance finding costs 5 points, bankruptcy 15. Every point brings a few more travellers, business travellers most.', c.me && ['Yours', num(c.me.rep)]] },
   service: { term: 'Service score', cat: 'results', short: '1–5: the sum of what you put on board.',
-    body: (c) => ['Meals, complimentary drinks, cabin crew per 50 seats and entertainment add to it; a bag fee takes away.',
+    body: (c) => ['Meals, complimentary drinks, cabin crew per 50 seats and entertainment add to it; every fee takes a little away, and a trolley to buy from adds a little.',
       'Business travellers care about three times as much as leisure travellers. Alliances require 2.6.', c.me && ['Yours', num(c.me.service, 2)]] },
   stake: { term: 'Stake index', cat: 'results', short: 'What the founders’ shares are worth, 100 at founding — so a startup and a trunk are judged on what they made of their start.',
     body: (c) => ['Founders’ share × equity value. Equity value = the greater of 35% of marked equity, or half marked equity + half of 7 × average yearly core earnings over five years.',
@@ -215,8 +217,28 @@ export const GLOSSARY = {
     body: (c) => [`${c.$(c.P.loungeSeat)} per seat a month, plus the fit-out. The benefit follows how well the size fits the premium traffic through the station: 100% fit is right-sized, too small or too big wastes it.`] },
   hedge: { term: 'Fuel hedge', cat: 'commercial', short: 'Fix the price of part of your fuel for a period.',
     body: (c) => [`From ${c.H.hedgingFrom ?? 1989}: up to ${pct(c.L.hedgePct?.[1] ?? 0.5)} of your fuel for 3–24 months at today’s price + 2% + 0.2% a month. It protects against a spike and loses if the price falls.`, { note: 'Cannot be cancelled once bought.' }] },
-  bagFee: { term: 'Bag fee', cat: 'commercial', short: 'A charge per checked bag: revenue from nearly every passenger.',
-    body: (c) => ['Travellers compare your fee with what other airlines charge. Until 2008 nobody charges, so any fee looks like a price rise and is resented (four times the later effect until 2004). From 2008 a fee is normal: matching it costs you nothing, charging more makes your fares look dearer, and charging less or nothing makes them look cheaper. The service score falls a little with any fee.', c.L.bagFee && ['Range', `$0–${c.L.bagFee[1]} in 2020 dollars`]] },
+  bagFee: { term: 'Bag fee', cat: 'commercial', short: 'A charge per checked bag: revenue from nearly half of your passengers.',
+    body: (c) => ['Travellers compare your fee with what other airlines charge. Until 2008 nobody charges, so any fee looks like a price rise and is resented (four times the later effect until 2004). From 2008 a fee is normal: matching it costs you nothing, a little more is barely noticed, a lot more is resented more than in proportion, and charging less or nothing makes your fares look cheaper. The service score falls a little with any fee.',
+      c.S.fees?.bagFee && ['Passengers who pay it', pct(c.S.fees.bagFee.take)], feeNormRow(c, 'bagFee'), c.L.bagFee && ['Range', `${usd(0)}–${usd(c.L.bagFee[1] * c.k)} today`]] },
+  seatFee: { term: 'Seat-selection fee', cat: 'commercial', short: 'A charge to choose a seat in advance.',
+    body: (c) => ['Nobody charges before 2009; after that a modest fee is common and matching it costs you nothing. It is felt less than it earns, because the fare shown first is what travellers compare: a moderate fee usually pays, the top of the range does not.',
+      c.S.fees?.seatFee && ['Passengers who pay it', pct(c.S.fees.seatFee.take)], feeNormRow(c, 'seatFee'), c.L.seatFee && ['Range', `${usd(0)}–${usd(c.L.seatFee[1] * c.k)} today`]] },
+  carryOnFee: { term: 'Carry-on fee', cat: 'commercial', short: 'A charge for a bag in the overhead bin: the ultra-low-cost model.',
+    body: (c) => ['No other airline charges for it, so there is no norm to hide behind: a small fee is barely noticed, a large one makes your fares look much dearer, and business travellers mind it most. A moderate fee can pay for a low-cost airline; a full-service airline loses with almost any.',
+      'It costs more service score per dollar than any other fee.', c.S.fees?.carryOnFee && ['Passengers who pay it', pct(c.S.fees.carryOnFee.take)], c.L.carryOnFee && ['Range', `${usd(0)}–${usd(c.L.carryOnFee[1] * c.k)} today`]] },
+  onboard: { term: 'On-board sales', cat: 'commercial', short: 'Food and drink sold from the trolley, at an average price you set.',
+    body: (c) => [`The dearer the menu, the fewer buy: half the passengers at a token price, under a fifth at ${usd(9 * c.k, 2)}. Takings per passenger are highest near ${usd(9 * c.k, 2)} and flatten beyond it.`,
+      'Fares do not look dearer for it, and having something to buy adds 0.15 to the service score. It sits beside free meals and drinks: both can be on.', c.L.onboard && ['Range', `nothing sold – ${usd(c.L.onboard[1] * c.k, 2)} today`]] },
+  fees: { term: 'Fees and extras', cat: 'commercial', short: 'Charges on top of the fare: checked bags, seat selection, carry-on bags, and food and drink sold on board.',
+    body: (c) => ['Each earns revenue from the share of passengers who pay it. Travellers compare each fee with what other airlines charge that year: a little above the norm is barely noticed, far above it is resented more than in proportion, so each fee has a sweet spot. Below the norm your fares look cheaper.',
+      'Every fee takes a little off the service score. Fees are set in 2020 dollars and indexed to prices.', c.me?.feeInfo && ['Yours, per passenger', usd((c.me.feeInfo.perPax || 0) * c.k, 2)]] },
+  style: { term: 'Airline style', cat: 'commercial', short: 'Where an airline sits between low-cost and full-service, 0–100. It is worked out from what the airline does: it is not a setting.',
+    body: (c) => ['Eight things are weighed: fare rules and service on board (20% each), cabins (15%), turn times, network, loyalty and lounges, fees (10% each) and the variety of the fleet (5%).',
+      'Under 14 ultra-low-cost · under 42 low-cost · under 62 hybrid · under 82 full-service · above that premium full-service.',
+      'Neither end is better: a low-cost airline needs costs low enough for its fares, a full-service one needs fares that pay for what it offers.', c.me?.style && ['Yours', `${c.me.style.label} · ${c.me.style.score} of 100`]] },
+  depPreset: { term: 'How much deputies do', cat: 'commercial', short: 'One choice instead of seven switches: how much of the airline the deputies run for you.',
+    body: () => [['Hands-off', 'deputies set fares and frequencies, open routes with idle aircraft, renew the fleet and the leases'], ['Balanced', 'deputies set fares and frequencies and keep the airline solvent; routes and fleet are yours'],
+      ['Hands-on', 'you set fares and frequencies; deputies only renew leases and step in before the cash runs out'], { note: 'A preset only flips the switches: each one can still be changed on Commercial › Deputies.' }] },
   maint: { term: 'Maintenance spend', cat: 'commercial', short: 'What you spend against the manufacturer’s programme.',
     body: (c) => [`${range(c.L.maintPct, (v) => pct(v))}. At the bottom: 6 points off punctuality, cancelled flights and four times the risk of a finding. At the top: +2.5 points, a sixth of the risk and better resale values (±7%).`,
       'A finding is a fine, 5 points of reputation and the oldest third of a type grounded for a month.'] },

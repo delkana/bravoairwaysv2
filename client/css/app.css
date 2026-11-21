@@ -555,6 +555,24 @@ a.kpi[data-tip] { cursor: pointer; }
 .livery-preview .nm { font-size: var(--fs-lg); font-weight: 750; min-width: 0; }
 .livery-preview .plane-ico { color: var(--text-2); }
 
+/* deputy presets (Home's checklist, Commercial › Deputies): three choice cards */
+.dep-presets { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.dep-presets.compact { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.dep-presets > .card { padding: var(--sp-2) var(--sp-3); }
+.dep-presets > .card:disabled { opacity: 0.55; cursor: not-allowed; }
+.dep-presets .dep-custom { grid-column: 1 / -1; }
+/* Home: the quick start box at the top of the first-session checklist */
+.quickstart { border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface-2); padding: var(--sp-3); margin-bottom: var(--sp-3); }
+.quickstart .q-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.quickstart .q-main > .txt { flex: 1 1 240px; min-width: 0; }
+/* founding wizard: how the chosen city suits each kind of airline, and the skies a late joiner enters */
+.fit-line { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-height: 18px; }
+.skies-grid { display: grid; gap: var(--sp-3) var(--sp-5); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+.skies-busy { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.skies-busy li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: var(--sp-2); align-items: center; }
+.skies-busy .who { display: inline-flex; gap: 2px; }
+@media (max-width: 720px) { .skies-grid { grid-template-columns: minmax(0, 1fr); } }
+
 /* spacing helpers (after the components so they win) */
 .mt-1 { margin-top: var(--sp-1); } .mt-2 { margin-top: var(--sp-2); } .mt-3 { margin-top: var(--sp-3); } .mt-4 { margin-top: var(--sp-4); }
 .mb-2 { margin-bottom: var(--sp-2); } .mb-3 { margin-bottom: var(--sp-3); }

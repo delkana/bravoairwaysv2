@@ -198,14 +198,21 @@ function Lobby({ store }) {
   useEffect(() => { store.loadGames(); document.title = 'Bravo Airways'; }, []);
   const games = store.games || [];
   const join = async () => { setJoinErr(null); try { await store.joinGame(code.trim()); } catch (e) { setJoinErr(e.message); } };
+  // one click to a game of your own: the New game form's defaults in End-turn mode, closed to late joiners (store.createGame opens it)
+  const practice = async () => {
+    try { await store.createGame({ name: `${store.user?.name || 'My'}'s practice game`, startYear: 1981, endYear: 2031, eventMode: 'echoes', turnMode: 'manual', earlyAdvance: false, anyoneEndsTurn: true, lateJoin: false, tradeGuard: false }); }
+    catch (e) { toast(e.message || 'The practice game could not be created.', 'err'); }
+  };
+  const practiceBtn = (small) => html`<${Btn} small=${small} tipPos=${small ? 'left' : 'top'} onClick=${practice}
+    tip=${tipText('Practice game', 'Creates a game for you alone and opens it at once: the full 1981–2031 campaign in End-turn mode, so a month passes only when you press End month.', 'Nobody else is in it, and it is closed to new airlines once the first month has run.', { note: 'It counts toward the six games you may host. Nothing in it touches your other games.' })}>Practice game<//>`;
   return html`<div class="lobby col loose">
     <header class="row between">
       <div><h1>Bravo Airways</h1><div class="muted">Signed in as <b class="dim">${store.user?.name}</b></div></div>
       <div class="row"><${ThemeToggle} /><${Btn} kind="ghost" onClick=${store.logout}>Sign out<//></div>
     </header>
-    <${Panel} title="My games" sub=${games.length ? plural('game', games.length) : undefined} actions=${!creating && html`<${Btn} kind="primary" small=${true} onClick=${() => setCreating(true)}>New game<//>`}>
-      ${games.length === 0 && !creating && html`<${EmptyState} glyph="✈" title="No games yet" text="Create a game and invite friends with its code, or join one below."
-        action=${html`<${Btn} kind="primary" onClick=${() => setCreating(true)}>Create a game<//>`} />`}
+    <${Panel} title="My games" sub=${games.length ? plural('game', games.length) : undefined} actions=${!creating && html`${practiceBtn(true)}<${Btn} kind="primary" small=${true} tip="Set up a game yourself: years, world events, clock or End-turn mode, and who may join." tipPos="left" onClick=${() => setCreating(true)}>New game<//>`}>
+      ${games.length === 0 && !creating && html`<${EmptyState} glyph="✈" title="No games yet" text="Create a game and invite friends with its code, join one below, or start a practice game of your own to learn the ropes."
+        action=${html`<div class="row" style="justify-content:center"><${Btn} kind="primary" onClick=${() => setCreating(true)}>Create a game<//>${practiceBtn(false)}</div>`} />`}
       <div class="cards">
         ${games.map((g) => html`<button type="button" class="card game-card" key=${g.id} onClick=${() => store.openGame(g.id)}>
           <div class="row between nowrap"><h3 class="ellipsis">${g.name}</h3>${g.over ? html`<${Badge}>Finished<//>` : g.phase === 'lobby' ? html`<${Badge} kind="accent">Founding<//>` : html`<${Badge} kind="ok">Running<//>`}</div>
@@ -232,6 +239,68 @@ function Lobby({ store }) {
 const LIVERY = ['#d96b3a', '#2a78d6', '#199e70', '#c98500', '#d55181', '#6250d6', '#e34948', '#0e8f9e', '#7a8a2a', '#8a5a44', '#4d5d7a', '#b0b0a8'];
 /** the words the group uses for the three kinds of airline */
 const ARCH_TAG = { trunk: 'Mainline', local: 'Hybrid', startup: 'Low-cost' };
+const ARCH_NOUN = { trunk: 'trunk carrier', local: 'local-service carrier', startup: 'startup' };
+const FIT_WORD = { strong: 'Strong here', fair: 'Workable here', hard: 'Hard here' }, FIT_SAY = { strong: 'strong', fair: 'workable', hard: 'hard' }, FIT_KIND = { strong: 'ok', fair: 'warn', hard: 'bad' }, FIT_RANK = { strong: 2, fair: 1, hard: 0 };
+/**
+ * How a headquarters city suits one kind of airline, from the server's airports[].fit ({ trunk, local, startup: 'strong' | 'fair' | 'hard', …Why }):
+ * → { level, text } or null when the server sent nothing for it (foreign airports; an older server only knows the trunk: tf / tfWhy).
+ */
+function cityFit(k, A) {
+  const f = A?.fit || (A?.tf ? { trunk: A.tf, trunkWhy: A.tfWhy } : null), level = f?.[k];
+  if (!level) return null;
+  const why = f[`${k}Why`], city = A.city;
+  if (k === 'trunk') {
+    const cause = why === 'leisure' ? 'mostly holiday traffic, and holiday fares rarely cover a full-service airline’s costs' : why === 'slots' ? 'a huge market, but slot-controlled: the slots you can get limit how much of it a new airline can fly' : 'a small market for a fifteen-aircraft airline with widebodies';
+    return { level, text: level === 'strong' ? 'A large business market: it can fill a trunk’s fleet and pay its costs. Any kind of airline can work from here.' : level === 'fair' ? `${city} is ${cause}. A trunk can work here but will lean on connecting traffic; a local-service carrier is the safer start.`
+      : `${city} is ${cause}. A trunk founded here usually loses money for years. A local-service carrier or a startup fits this city much better.` };
+  }
+  if (k === 'local') {
+    const cause = why === 'slots' ? 'slot-controlled: the slots you can get limit how much a new airline can fly from here' : level === 'hard' ? 'too small a market to keep about eight jets busy' : 'a modest market for about eight jets';
+    return { level, text: level === 'strong' ? 'Enough local traffic to keep about eight jets busy, with room to grow in either direction.' : level === 'fair' ? `${city} is ${cause}. A local-service carrier can work here, but expect to add a second city or lean on connections early.`
+      : `${city} is ${cause}. Expect thin loads until you also fly from somewhere bigger.` };
+  }
+  const cause = why === 'slots' ? 'slot-controlled: beyond the founding allowance, every extra flight needs a slot bought on the docket' : level === 'hard' ? 'a very small market, even for two to four jets' : 'a small market that a few routes will fill';
+  return { level, text: level === 'strong' ? 'Plenty of travellers for two to four jets with low fares, and room to add more.' : level === 'fair' ? `${city} is ${cause}. A startup can begin here, but will soon need to grow elsewhere.`
+    : `${city} is ${cause}. A startup here will struggle to fill even its first aircraft.` };
+}
+
+/**
+ * "The skies today": what a founder joining a game with airlines in it should know — who flies, from which hubs, with how many aircraft and in
+ * what style, and the airports where the players' flights are thickest (airlines[].map = [a, b, weekly round trips]; zero until a month has run).
+ */
+function SkiesToday({ st }) {
+  const live = (st.airlines || []).filter((a) => !a.dead).sort((a, b) => (b.fleet || 0) - (a.fleet || 0));
+  const busy = useMemo(() => {
+    const m = new Map();
+    for (const a of live) for (const [x, y, f] of a.map || []) for (const id of [x, y]) {
+      const e = m.get(id) || { id, deps: 0, routes: 0, who: new Map() };
+      e.deps += f || 0; e.routes++; e.who.set(a.id, (e.who.get(a.id) || 0) + (f || 0)); m.set(id, e);
+    }
+    return [...m.values()].sort((x, y) => y.deps - x.deps || y.routes - x.routes).slice(0, 8);
+  }, [st.airlines]);
+  if (!live.length) return null;
+  const flown = busy.some((e) => e.deps > 0);
+  return html`<${Panel} title="The skies today" sub=${`${plural('airline', live.length)} already in this game`}
+    tip=${tipText('The skies today', 'Who is flying, from which hubs, how big they are and what kind of airline each has become.', 'A rival’s hub is a market you would share with it; a city nobody serves is yours to take.', { note: 'From the public record. The full picture is on the Industry screen.' })}>
+    <div class="skies-grid">
+      <div class="table-wrap"><table class="dt">
+        <thead><tr><th>Airline</th><th data-tip="Where it sits between low-cost and full-service, worked out from what it does.">Style</th><th data-tip="Hubs, and focus cities in brackets.">Hubs</th><th class="r" data-tip="Aircraft in its fleet.">Fleet</th><th class="r" data-tip="Airport pairs it flies.">Routes</th></tr></thead>
+        <tbody>${live.map((a) => html`<tr key=${a.id}>
+          <td><span class="row tight nowrap" data-tip=${airlineTip(a)}><${TailFin} airline=${a} size=${16} /><span class="ellipsis" style="max-width:150px">${a.name}</span><span class="code muted">${airlineCode(a)}</span></span></td>
+          <td>${a.style ? html`<span class="badge" data-tip=${`${a.style.score} of 100 from low-cost to full-service`}>${a.style.label}</span>` : '—'}</td>
+          <td class="code small">${(a.hubs || []).length ? a.hubs.map((h, i) => html`<span key=${h.id} data-tip=${`${airport(h.id)?.city || h.id} (${h.type === 'hub' ? 'hub' : 'focus city'})`}>${i ? ' ' : ''}${h.type === 'hub' ? apCode(h.id) : `(${apCode(h.id)})`}</span>`) : html`<span class="muted" data-tip=${`Headquarters: ${airport(a.home)?.city || a.home}. No hub chosen yet.`}>${apCode(a.home)}</span>`}</td>
+          <td class="r">${num(a.fleet)}</td><td class="r">${num(a.routes)}</td></tr>`)}</tbody>
+      </table></div>
+      <div>
+        <div class="chart-head"><span class="chart-title" tabindex="0" data-tip=${tipText('Busiest airports', flown ? 'Weekly departures by the players’ airlines, all of them together, at the airports they serve most.' : 'No month has run yet, so airports are ranked by the number of routes the players have drawn there.', 'The airlines nobody plays fly everywhere as well: they are not counted here.')}>Where the players fly most</span></div>
+        ${busy.length === 0 ? html`<p class="muted small">Nobody has opened a route yet: every city is still open.</p>` : html`<ul class="skies-busy">${busy.map((e) => html`<li key=${e.id}>
+          <span class="code" data-tip=${[airport(e.id)?.name, apCodeAlt(e.id)].filter(Boolean).join(' · ') || undefined}>${apCode(e.id)}</span><span class="ellipsis dim">${airport(e.id)?.city || ''}</span>
+          <span class="who">${[...e.who.keys()].slice(0, 5).map((id) => { const a = live.find((x) => x.id === id); return a ? html`<${TailFin} key=${id} airline=${a} size=${14} title=${`${a.name}${e.who.get(id) ? `: ${num(e.who.get(id))} departures a week` : ''}`} />` : null; })}</span>
+          <span class="num muted nowrap">${flown ? `${num(e.deps)} / wk` : plural('route', e.routes)}</span></li>`)}</ul>`}
+      </div>
+    </div>
+  <//>`;
+}
 const suggestCode = (name) => { const w = name.trim().toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean); return w.length >= 2 ? w[0][0] + w[1][0] : (w[0] || '').slice(0, 2); };
 /** what the server will generate when the ICAO field is left blank (mirrors airlineIdent in server/sim/state.js; shown as the placeholder) */
 function suggestIcao(name, code, taken) {
@@ -297,7 +366,8 @@ function Founding({ store }) {
       <h1>Found your airline</h1>
       <p class="dim mt-1">${g.name} · ${g.date}${late ? ' · the game is under way, so new airlines start as startups' : ''}</p>
     </div>
-    <div class="banner info"><span class="ico">i</span><div>Founding gives you <b>a company and its aircraft</b> — nothing else. Hubs, routes and timetables are yours to build. If you would like a head start, the Network screen has an optional auto-draft that puts idle aircraft to work from a hub you choose.</div></div>
+    <div class="banner info"><span class="ico">i</span><div>Founding gives you <b>a company and its aircraft</b> — nothing else. Hubs, routes and timetables are yours to build. If you would like a head start, Home offers a one-click quick start once you are founded: it makes your headquarters a hub and shows the routes an auto-draft would fly before anything is scheduled.</div></div>
+    <${SkiesToday} st=${st} />
 
     <${Panel}>
       ${step(1, 'Flag and headquarters')}
@@ -306,8 +376,10 @@ function Founding({ store }) {
         <${AirportPicker} label="Headquarters city" value=${home} onChange=${setHome} filter=${hqFilter} facts=${true}
           hint=${home ? [airport(home)?.name, airportFacts(airport(home))].filter(Boolean).join(' · ') : 'Any airport in your country except Essential Air Service communities. The list shows each market’s size and whether slots or gates are scarce there.'} />
       </div>
-      ${home && airport(home)?.tf && (() => { const A = airport(home), hard = A.tf === 'hard', fair = A.tf === 'fair', why = A.tfWhy === 'leisure' ? 'mostly holiday traffic, and holiday fares rarely cover a full-service airline’s costs' : A.tfWhy === 'slots' ? 'a huge market, but slot-controlled: the slots you can get limit how much of it a new airline can fly' : 'a small market for a fifteen-aircraft airline with widebodies';
-        return html`<div class=${cx('banner mt-2', hard && arch === 'trunk' ? 'bad' : hard || (fair && arch === 'trunk') ? 'warn' : 'info')}><span class="ico">${hard || fair ? '!' : 'i'}</span><div><b>${A.city} as a home for a trunk carrier: ${A.tf === 'strong' ? 'strong' : fair ? 'workable' : 'hard'}.</b> ${A.tf === 'strong' ? 'A large business market: it can fill a trunk’s fleet and pay its costs. Any kind of airline can work from here.' : fair ? `${A.city} is ${why}. A trunk can work here but will lean on connecting traffic; a local-service carrier is the safer start.` : `${A.city} is ${why}. A trunk founded here usually loses money for years. A local-service carrier or a startup fits this city much better.`}</div></div>`; })()}
+      ${home && (() => { const A = airport(home), r = cityFit(arch, A) || cityFit('trunk', A); if (!r) return null;
+        const kind = cityFit(arch, A) ? arch : 'trunk';
+        const better = r.level === 'strong' || kind === 'trunk' ? [] : Object.keys(archetypes).filter((k) => k !== kind && !(late && k !== 'startup') && FIT_RANK[cityFit(k, A)?.level] > FIT_RANK[r.level]);
+        return html`<div class=${cx('banner mt-2', r.level === 'hard' ? 'bad' : r.level === 'fair' ? 'warn' : 'info')} role="status"><span class="ico">${r.level === 'strong' ? 'i' : '!'}</span><div><b>${A.city} as a home for a ${ARCH_NOUN[kind]}: ${FIT_SAY[r.level]}.</b> ${r.text}${better.length ? ` Better suited to ${A.city}: a ${better.map((k) => ARCH_NOUN[k]).join(' or a ')}.` : ''}</div></div>`; })()}
       ${ctry === 'CA' && html`<div class="banner warn mt-2"><span class="ico">!</span><div>Canada's home market is about a tenth the size of the US and transborder routes need bilateral rights until 1995: a tougher start with less competition. Canadian carriers also start at about three-quarters the size of US ones, and a trunk outside the largest cities with a smaller fleet still.</div></div>`}
       <p class="muted small mt-2"><${Term} id="hub">Hubs<//> and <${Term} id="focus">focus cities<//> must be in your home country. At a slot-controlled or gate-constrained headquarters the <${Term} id="founding">founding allowance<//> covers what your first timetable needs.</p>
     <//>
@@ -343,6 +415,7 @@ function Founding({ store }) {
       <div class="cards">
         ${Object.entries(archetypes).map(([k, A]) => { const dis = late && k !== 'startup'; return html`<button type="button" key=${k} class=${cx('card', arch === k && 'selected')} disabled=${dis} style=${dis ? { opacity: 0.45, cursor: 'not-allowed' } : null} aria-pressed=${String(arch === k)} onClick=${() => { setArch(k); setPreset(null); }}>
           <div class="row between nowrap"><h3>${A.label}</h3>${ARCH_TAG[k] && html`<${Badge} kind="accent">${ARCH_TAG[k]}<//>`}</div>
+          ${(() => { const H = home && airport(home), r = H && cityFit(k, H); return r ? html`<span class="fit-line"><${Badge} kind=${FIT_KIND[r.level]} tip=${tipText(`${A.label} from ${H.city}: ${FIT_SAY[r.level]}`, r.text, dis ? { warn: 'Late joiners found startups.' } : null)}>${FIT_WORD[r.level]}<//><span class="muted xs ellipsis">${H.city}</span></span>` : null; })()}
           <p class="dim small">${A.blurb}</p>
           <dl class="dl mt-2">
             <dt data-tip=${tipText('Starting cash', 'Cash in the bank on day one, in dollars of the start year. Trunks and local-service carriers also start with debt on their aircraft; a startup leases its fleet and owes nothing.')}>Starting cash</dt><dd>≈ ${money(cashOf(k))}</dd>
@@ -353,6 +426,7 @@ function Founding({ store }) {
           </dl>
         </button>`; })}
       </div>
+      ${!home && html`<p class="muted small mt-2">Pick a headquarters city in step 1 and each card says how that city suits it.</p>`}
     <//>
 
     <${Panel}>

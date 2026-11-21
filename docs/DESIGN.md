@@ -461,7 +461,7 @@ Tools
   and corridors such as Calgary–Edmonton to 40–100% of their real size (they were at 1–15%).
 - `game.rev` changes whenever the game does; clients and caches key on it.
 - Six starting fleets per airline type for a 1981 start (four for later starts). Trunks keep about fifteen aircraft: three extra elderly ones were tried and made every trunk start worse.
-- Tests: 17 (`npm test`), including fare-ladder invariants and draft preview/undo; `npm run
+- Tests: 18 (`npm test`), including fare-ladder invariants and draft preview/undo; `npm run
   campaign` asserts a 51-year, six-airline run.
 
 Still open: demand still exceeds seats for a small trunk at a mega-hub at reference fares (by
@@ -545,6 +545,29 @@ Done after the last review round:
 - **Phone widths:** no screen scrolls sideways at 375 px (Schedule and Commercial › Product did).
 
 Not done from review #8: the 2005 local start; July above June.
+
+### 15.4 Style, unbundling and the first session
+
+- **Style readout.** `styleOf` (view.js) places every airline between low-cost (0) and
+  full-service (100) from what it actually does: fare rules, service, cabins, turn times,
+  network, loyalty and lounges, fees, fleet families. It is a description, not a setting. Default
+  starts read 17 (startup, "Low-cost"), 55 (local, "Hybrid"), 74 (trunk, "Full-service");
+  an airline charging for everything reads "Ultra-low-cost". Commercial shows the player's eight
+  parts; Industry shows every airline on the axis and a cost-per-seat-mile against
+  revenue-per-seat-mile chart (`unit`: twelve-month figures) with the break-even line.
+- **Unbundling.** Four numeric fees: checked bag (was the only one), seat selection, carry-on bag,
+  and food and drink sold on board (`FEES`, `onboard*` in policy.js). Each earns per passenger,
+  costs a little service, and makes the fare look dearer than what the rest of the industry
+  charges that year; a fee is felt less than it earns, but increasingly so as it grows, so each has
+  a sweet spot. Before fees were normal (to about 2008) any fee is resented several times over.
+  Measured, four years from 2012: a low-cost startup gains from moderate seat and carry-on fees
+  and loses at the top of the range; an "everything extra, fares 15% lower" package is about level
+  with the default for it; the same package costs a full-service trunk heavily.
+- **First session.** The founding wizard rates the chosen city for all three kinds of airline
+  (`startFit`) and shows who already flies where; Home has a one-click quick start (hub at
+  headquarters, then the draft preview) and a three-way deputy choice (`deputyPreset`:
+  hands-off / balanced / hands-on); a first-months note explains why new routes lose money at
+  first; the lobby can create a private practice game.
 
 ## 16. Deliberately not included
 Crew rostering, freighters, catering/handling contracts, individual hiring, AI airlines, mergers,

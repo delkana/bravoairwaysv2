@@ -141,3 +141,12 @@
   .rc-fx .row.nowrap > * { min-width: 0; max-width: 100%; }
   .rc-fx .v { white-space: normal; overflow-wrap: anywhere; text-align: right; }
 }
+
+/* ---------- airline style (Commercial "Your style", Industry › Positioning) ---------- */
+.st-parts { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: var(--sp-3); }
+.st-part { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); cursor: pointer; }
+.st-part:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.st-part .l { font-size: var(--fs-sm); font-weight: 650; min-width: 0; }
+.st-part .n { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
+.st-bar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.st-bar > i { position: absolute; left: 0; top: 0; bottom: 0; min-width: 3px; border-radius: 3px; background: var(--accent); }

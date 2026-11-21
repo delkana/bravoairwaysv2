@@ -1,9 +1,10 @@
 // Industry: standings and the stake-index chart, rival benchmarking, the docket, trades, partners, news.
 import { html, useState, useMemo } from '/vendor/preact.mjs';
-import { go, money, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, airport, aircraft, airlineById, plural, groupBy, yearOf, apCode, apCodeAlt, pairCode, airportLabel, apSearch, airlineCode, getStore } from '../lib.js';
+import { go, money, usd, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, airport, aircraft, airlineById, plural, groupBy, yearOf, apCode, apCodeAlt, pairCode, airportLabel, apSearch, airlineCode, getStore } from '../lib.js';
 import { cx, Panel, Btn, Tabs, PillTabs, Badge, Money, Code, AirlineTag, DataTable, LineChart, BarChart, Modal, TextField, NumberField, Select, Toggle, AirportPicker, EmptyState, confirmDialog, TailFin, airlineTip, tip as tipText } from '../ui.js';
 import { gloss, glossShort, Term } from '../glossary.js';
 import { PlaneIcon, planeTip, CompanyHistory, Trophies, FrontPage, historyOf } from '../gfx.js';
+import { StyleBadge, StyleStrip, PositionChart } from './_rcpf.js';
 
 const ARCH = { trunk: 'Trunk', local: 'Local service', startup: 'Startup' };
 
@@ -12,12 +13,13 @@ const ARCH = { trunk: 'Trunk', local: 'Local service', startup: 'Startup' };
  * IATA code · ICAO designator · “CALLSIGN”. The code of the chosen display mode is the emphasised one; older saves
  * without an ICAO code or a callsign show just what there is.
  */
-function AirlineCell({ a, onOpen }) {
+function AirlineCell({ a, onOpen, badge }) {
   const shown = airlineCode(a), honours = (a.trophies || []).length + (a.milestones || []).length > 0;
   const parts = [a.code && ['IATA code', a.code, true], a.icao && ['ICAO code', a.icao, true], a.callsign && ['Radio callsign', `“${a.callsign}”`, false]].filter(Boolean);
   return html`<div style="display:flex;flex-direction:column;min-width:0;padding:3px 0;line-height:1.25">
     <span class="row tight nowrap" style="min-width:0">${onOpen ? html`<button type="button" class="linkbtn" style="color:inherit;text-align:left;min-width:0;display:inline-flex" aria-label=${`${a.name}: open profile`} onClick=${() => onOpen(a)}><${AirlineTag} airline=${a} tip=${airlineTip(a, { note: 'Click: fleet, hubs, results and history.' })} /></button>` : html`<${AirlineTag} airline=${a} />`}${honours && html`<${Honours} a=${a} />`}</span>
     ${parts.length > 0 && html`<span class="mono xs muted ellipsis" style="padding-left:22px;max-width:230px">${parts.map(([tip, text, isCode], i) => html`<span key=${tip}>${i ? ' · ' : ''}<span class=${isCode && text === shown ? 'dim strong' : undefined} title=${tip}>${text}</span></span>`)}</span>`}
+    ${badge && a.style && html`<span style="padding-left:22px;margin-top:2px"><${StyleBadge} airline=${a} /></span>`}
   </div>`;
 }
 /** a docket lot's title with the lot's own airport in the chosen code (the title is server text that spells the IATA id) */
@@ -52,6 +54,7 @@ function Profile({ a, st, onClose }) {
         <span class="dim small">${a.ctry === 'CA' ? 'Canada' : 'United States'} · home ${airportLabel(a.home)}</span>
         ${a.away && html`<${Badge} tip=${gloss('away')}>away<//>`}
         ${a.alliance && html`<${Badge} kind="info" tip=${gloss('alliance')}>${a.alliance}<//>`}
+        <${StyleBadge} airline=${a} />
         <${Trophies} airline=${a} max=${6} />
       </div>
       <div class="row loose top">
@@ -65,6 +68,15 @@ function Profile({ a, st, onClose }) {
         ${stat('Reputation', a.rep != null ? num(a.rep) : '—', glossShort('rep'))}
         ${stat('Credit', a.credit || '—', glossShort('credit'))}
       </div>
+      ${!a.dead && (a.style || a.unit) && html`<div class="row loose top">
+        ${a.style && stat('Style', `${a.style.label} · ${a.style.score}`, gloss('style'))}
+        ${a.unit ? html`${stat('Cost per seat-mile', cents(a.unit.casm), gloss('casm', ['This airline, 12 months', cents(a.unit.casm)]))}
+          ${stat('Revenue per seat-mile', cents(a.unit.rasm), gloss('rasm', ['This airline, 12 months', cents(a.unit.rasm)]))}
+          ${stat('Yield', cents(a.unit.yield), gloss('yield', ['This airline, 12 months', cents(a.unit.yield)]))}
+          ${stat('Average fare', usd(a.unit.fare), 'Ticket revenue ÷ passengers over the last twelve months, one way.')}
+          ${stat('Average trip', `${num(a.unit.stage)} mi`, 'Passenger-miles ÷ passengers over the last twelve months. Longer trips cost and earn less per mile: compare airlines of similar trip length.')}
+          ${stat('Fees per passenger', usd(a.unit.anc, 2), gloss('fees', ['This airline, 12 months', usd(a.unit.anc, 2)]))}` : html`<span class="muted small" style="align-self:center">No flights flown yet: unit figures appear after its first month.</span>`}
+      </div>`}
       <div class="grid">
         <div class="c6">
           <h4 class="mb-2">Network</h4>
@@ -112,7 +124,7 @@ function Standings({ st }) {
       <${DataTable} rows=${[...live, ...S.filter((a) => a.dead)]} activeKey=${me?.id} defaultSort=${null}
         columns=${[
           { key: 'rank', label: '#', width: 30, sort: false, render: (a) => (a.dead ? '†' : live.indexOf(a) + 1) },
-          { key: 'name', label: 'Airline', render: (a) => html`<${AirlineCell} a=${a} onOpen=${(x) => setProf(x.id)} />` },
+          { key: 'name', label: 'Airline', render: (a) => html`<${AirlineCell} a=${a} badge=${true} onOpen=${(x) => setProf(x.id)} />` },
           { key: 'idx', label: 'Index', align: 'right', format: (v, a) => (a.dead ? '—' : num(v)), tip: gloss('stake') },
           { key: 'pts', label: 'Points', align: 'right', format: (v) => num(v, v % 1 ? 1 : 0), tip: gloss('decadePts') },
           { key: 'equity', label: 'Equity', align: 'right', format: (v) => money(v), tip: tipText('Equity value', 'What the whole airline is worth: the greater of 35% of marked equity, or half marked equity plus half of 7 × average yearly core earnings over five years.', 'The stake index is the founders’ share of it, 100 at founding.') },
@@ -157,6 +169,7 @@ function Benchmark({ st }) {
         columns=${[
           { key: 'name', label: 'Airline', render: (a) => html`<${AirlineCell} a=${a} onOpen=${(x) => setProf(x.id)} />` },
           { key: 'archetype', label: 'Type', format: (v) => ARCH[v] || v, tip: tipText('Type of airline', 'What it was founded as.', ['Trunk', 'big, unionised, owned fleet with debt'], ['Local service', 'mid-sized, unionised'], ['Startup', 'small, non-union, leased fleet']) },
+          { key: 'style', label: 'Style', sort: (a) => a.style?.score ?? null, render: (a) => (a.style ? html`<${StyleBadge} airline=${a} />` : '—'), tip: gloss('style', { note: 'Sorts from low-cost to full-service. The Positioning tab places every airline on one line.' }) },
           { key: 'hubsText', label: 'Hubs', render: hubCodes, tip: gloss('hub', 'Focus cities are shown dimmed.') },
           { key: 'fleet', label: 'Fleet', align: 'right', tip: 'Aircraft in the fleet, scheduled or idle. Hover a number for the types.', render: (a) => html`<span data-tip=${tipText(`${a.name}: fleet`, ...(a.fleetBy || []).slice().sort((x, y) => y[1] - x[1]).slice(0, 10).map(([m, n]) => [aircraft(m)?.name || m, num(n)]))}>${num(a.fleet)}</span>` },
           { key: 'routes', label: 'Routes', align: 'right', format: (v) => num(v), tip: 'Airport pairs flown last month.' },
@@ -179,6 +192,36 @@ function Benchmark({ st }) {
     <//>
     <${Panel} class="c6" title="Revenue, last 12 months">
       <${BarChart} horizontal=${true} data=${rows.filter((a) => a.rev12 > 0).sort((a, b) => b.rev12 - a.rev12).map((a) => ({ label: a.name, value: a.rev12, color: a.color }))} format=${(v) => money(v)} />
+    <//>
+    ${profA && html`<${Profile} a=${profA} st=${st} onClose=${() => setProf(null)} />`}
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// positioning: cost against revenue per seat-mile, and every airline from low-cost to full-service
+// ---------------------------------------------------------------------------------------------------
+function Positioning({ st }) {
+  const me = st.me, S = st.airlines || [], live = S.filter((a) => !a.dead);
+  const [prof, setProf] = useState(null);
+  const profA = prof && S.find((a) => a.id === prof);
+  const rows = live.filter((a) => a.style).sort((a, b) => a.style.score - b.style.score);
+  return html`<div class="grid">
+    <${Panel} class="c6" title="Positioning" sub="what each airline spends and earns for every seat it flies a mile"
+      tip=${tipText('Positioning', 'Across: cost per seat-mile (CASM), every cost of the last twelve months except tax ÷ seat-miles flown. Up: revenue per seat-mile (RASM), all revenue ÷ seat-miles flown.', 'Above the dashed line an airline earns more than it costs; the further above, the fatter the margin. Left is cheap to run, up is good at earning.', { note: 'A bigger dot is a bigger fleet. Hover or tab to a dot for its figures.' })}>
+      ${live.length === 0 ? html`<${EmptyState} title="No airlines yet" text="The chart fills as airlines are founded and fly their first month." />` : html`<${PositionChart} airlines=${S} meId=${me?.id} />`}
+      <div class="banner mt-3"><span class="ico">i</span><div><b>Compare like with like.</b> A long flight costs less per mile than a short one (the take-off, the landing and the turn are paid once however far the aircraft goes), and earns less per mile too. So a long-haul airline sits lower and further left than a short-haul airline doing just as well: judge each by its distance above the dashed line, and against airlines with a similar average trip (in every dot’s readout).</div></div>
+    <//>
+    <${Panel} class="c6" title="Style" sub="every airline from low-cost to full-service" tip=${gloss('style', { note: 'Click an airline in the table for its profile.' })}>
+      ${rows.length === 0 ? html`<${EmptyState} title="No airlines yet" text="Each airline is placed here from what it does: fares, service, cabins, turn times, network, loyalty, fees and fleet." />` : html`<${StyleStrip} airlines=${S} meId=${me?.id} />
+        <div class="mt-3"><${DataTable} rows=${rows} activeKey=${me?.id} defaultSort=${null}
+          columns=${[
+            { key: 'name', label: 'Airline', render: (a) => html`<${AirlineCell} a=${a} onOpen=${(x) => setProf(x.id)} />` },
+            { key: 'style', label: 'Style', sort: (a) => a.style.score, render: (a) => html`<${StyleBadge} airline=${a} />`, tip: gloss('style') },
+            { key: 'score', label: 'Score', align: 'right', sort: (a) => a.style.score, render: (a) => num(a.style.score), tip: '0 = pure low-cost, 100 = full-service in everything.' },
+            { key: 'fare', label: 'Avg fare', align: 'right', sort: (a) => a.unit?.fare ?? null, render: (a) => (a.unit ? usd(a.unit.fare) : '—'), tip: 'Ticket revenue ÷ passengers over the last twelve months, one way.' },
+            { key: 'stage', label: 'Avg trip', align: 'right', sort: (a) => a.unit?.stage ?? null, render: (a) => (a.unit ? `${num(a.unit.stage)} mi` : '—'), tip: 'Passenger-miles ÷ passengers over the last twelve months: how far the average passenger flies.' },
+            { key: 'anc', label: 'Fees / pax', align: 'right', sort: (a) => a.unit?.anc ?? null, render: (a) => (a.unit ? usd(a.unit.anc, 2) : '—'), tip: gloss('fees') },
+          ]} /></div>`}
     <//>
     ${profA && html`<${Profile} a=${profA} st=${st} onClose=${() => setProf(null)} />`}
   </div>`;
@@ -461,8 +504,9 @@ function NewsTimeline({ st }) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-const TABS = [['standings', 'Standings'], ['benchmark', 'Benchmark'], ['docket', 'Docket'], ['trades', 'Trades'], ['partners', 'Partners'], ['news', 'News']];
+const TABS = [['standings', 'Standings'], ['benchmark', 'Benchmark'], ['positioning', 'Positioning'], ['docket', 'Docket'], ['trades', 'Trades'], ['partners', 'Partners'], ['news', 'News']];
 const TAB_TIP = { standings: 'The stake index of every airline, decade points and the awards of each closed decade.', benchmark: 'Every airline’s public figures side by side: size, unit revenue and cost, margin, punctuality.',
+  positioning: 'Cost against revenue per seat-mile for every airline, and where each sits between low-cost and full-service.',
   docket: 'Sealed-bid auctions for slots, international rights, Essential Air Service contracts and alliance seats.', trades: 'Offers between airlines: slots, rights, gates, aircraft, routes and cash.',
   partners: 'Codeshares with other players and the three global alliances.', news: 'The front page, every news item by year, and the state of the world this month.' };
 export default function Industry({ store, args }) {
@@ -476,6 +520,7 @@ export default function Industry({ store, args }) {
     <${Tabs} tabs=${TABS.map(([id, label]) => ({ id, label, tip: TAB_TIP[id], badge: id === 'docket' ? nBids : id === 'trades' ? nTrades : null, badgeKind: id === 'trades' ? 'solid' : 'info' }))} value=${tab} onChange=${(id) => go('industry', id)} />
     ${tab === 'standings' && html`<${Standings} st=${st} />`}
     ${tab === 'benchmark' && html`<${Benchmark} st=${st} />`}
+    ${tab === 'positioning' && html`<${Positioning} st=${st} />`}
     ${tab === 'docket' && html`<${Docket} st=${st} store=${store} />`}
     ${tab === 'trades' && html`<${Trades} st=${st} store=${store} />`}
     ${tab === 'partners' && html`<${Partners} st=${st} store=${store} />`}

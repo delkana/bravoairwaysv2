@@ -1,11 +1,11 @@
 // Commercial: every policy is a number with its consequence beside it — pricing, product, loyalty, lounges, maintenance,
 // fuel hedging, regional flying, alliances and codeshares, deputies. Deep link: #/…/commercial/<tab>
 import { html, useState, useMemo } from '/vendor/preact.mjs';
-import { go, money, usd, pct, num, cents, dateOf, deadlineLabel, realTimeFor, airport, aircraft, aircraftName, yearOf, plural, sum, clamp, apCode, apCodeAlt, pairCode } from '../lib.js';
+import { go, local, money, usd, pct, num, cents, dateOf, deadlineLabel, realTimeFor, airport, aircraft, aircraftName, yearOf, plural, sum, clamp, apCode, apCodeAlt, pairCode } from '../lib.js';
 import { cx, Panel, Btn, Tabs, Badge, AirlineTag, LineChart, Waterfall, NumberField, SliderField, Select, Toggle, AirportPicker, EmptyState, Why, confirmDialog, tip } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
-import { K, policy, prodIdx, ymT, pairUsage, pairKey, blockHours, useLive, times, pts, Stat, Fx, Gauge, CurveChart, PolicySlider, Formula } from './_rcpf.js';
-import { RenewControl, RENEW_NAME, AWAY_AGE } from './_renew.js';
+import { K, policy, prodIdx, ymT, pairUsage, pairKey, blockHours, useLive, times, pts, Stat, Fx, Gauge, CurveChart, PolicySlider, Formula, StyleStrip } from './_rcpf.js';
+import { RenewControl, RENEW_NAME, AWAY_AGE, DeputyPresets } from './_renew.js';
 
 const TABS = [['pricing', 'Pricing'], ['product', 'Product'], ['loyalty', 'Loyalty & card'], ['lounges', 'Lounges'], ['maintenance', 'Maintenance'], ['fuel', 'Fuel hedging'], ['regional', 'Regional'], ['alliances', 'Alliances & codeshares'], ['deputies', 'Deputies']];
 const lastOf = (me) => (me.fin?.length ? me.fin[me.fin.length - 1] : null);
@@ -18,12 +18,50 @@ const NOTE_TURN = { note: 'Releasing the slider retimes every timetable at once;
 const NOTE_DEPUTY = { note: 'Switching a deputy is free and takes effect when the next month runs.' };
 const AWAY_WARN = 'The airline is away, so every deputy is running. Give any order to take back control.';
 const TAB_TIP = {
-  pricing: 'Price position, fare restrictions and today’s fare regulation', product: 'Meals, drinks, cabin crew, entertainment, premium cabins, bag fee and turn times, with the service score they add up to',
+  pricing: 'Price position, fare restrictions and today’s fare regulation', product: 'Meals, drinks, cabin crew, entertainment, premium cabins, fees and extras, and turn times, with the service score they add up to',
   loyalty: 'The frequent-flyer programme and co-brand card deals', lounges: 'Build, size and close airport lounges', maintenance: 'Maintenance spend against the manufacturer’s programme',
   fuel: 'Lock the price of part of your fuel', regional: 'Contract carriers or your own subsidiary, the scope clause and where regional lines fly',
   alliances: 'Alliance membership and codeshares with other players', deputies: 'Standing rules that run the airline between your visits, and holiday mode',
 };
 const Legend2 = () => html`<p class="muted xs mt-1"><span class="rc-legend-dot solid"></span>the setting as you drag<span class="rc-legend-dot hollow" style="margin-left:12px"></span>the setting in force</p>`;
+
+// ---------------------------------------------------------------------------------------------------
+// your style: where the airline sits between low-cost and full-service (me.style, worked out by the server from what the airline does)
+// ---------------------------------------------------------------------------------------------------
+// for each part of the score: where it is changed (a go() target and its name) and which policies move it
+const STYLE_PART = {
+  fares: { to: ['commercial', 'pricing'], where: 'Commercial › Pricing', moves: () => 'Fare restrictions: simple fares with no fences read as low-cost, fully fenced fares as full-service.' },
+  service: { to: ['commercial', 'product'], where: 'Commercial › Product', moves: () => 'The service score: meals, free drinks, cabin crew and entertainment raise it, every fee lowers it. A score of 4.4 or more counts as fully full-service.' },
+  cabins: { to: ['fleet', 'cabins'], where: 'Fleet › Cabins', moves: () => 'The share of premium seats across the fleet (12% or more counts in full; a Premium Economy seat counts half), and whether economy is fitted at a tight pitch.' },
+  turns: { to: ['commercial', 'product'], where: 'Commercial › Product › Turn times', moves: () => 'The narrowbody turn time: 25 minutes or less is low-cost, 50 or more full-service.' },
+  network: { to: ['network'], where: 'Network (hubs and focus cities) and Schedule (bank times)', moves: () => 'Point-to-point flying is low-cost. Focus cities, then a hub, then a hub with bank times move it toward full-service.' },
+  loyalty: { to: ['commercial', 'loyalty'], where: 'Commercial › Loyalty & card, Lounges and Alliances', moves: () => 'Loyalty programme spend (2% of ticket revenue counts for most of it), having a lounge, and alliance membership.' },
+  fees: { to: ['commercial', 'product'], where: 'Commercial › Product › Fees and extras', moves: (k) => `What your fees earn per passenger above what other airlines charge, plus on-board sales: ${usd(14 * k)} a passenger or more reads as fully low-cost.` },
+  fleet: { to: ['fleet'], where: 'Fleet', moves: () => 'The number of aircraft families you fly: one is low-cost, four or more full-service.' },
+};
+const STYLE_OPEN_KEY = 'commercial.styleParts';
+function StyleReadout({ store }) {
+  const st = store.game, me = store.me, s = me.style;
+  const [open, setOpen] = useState(() => local.get(STYLE_OPEN_KEY, true) !== false);
+  if (!s) return null; // an older server does not send it
+  const k = st.world?.cpi || 1, extra = policy.feeExtra(me.pol || {}, st.game.t);
+  const rivals = (st.airlines || []).filter((a) => !a.dead && a.id !== me.id && a.style);
+  // the server's note on fees is prose in 2020 dollars: say it in today's money instead
+  const noteOf = (p) => (p.k === 'fees' && extra > 0.5 ? `about ${usd(extra * k)} a passenger above the norm` : p.note);
+  return html`<${Panel} class="mb-3" title=${`Your style: ${s.label}`} tip=${gloss('style', { note: 'Change a policy and this readout follows: it is recalculated every time the state refreshes.' })}
+    sub=${`${s.score} of 100 from low-cost to full-service · worked out from what you do, not a setting`}
+    actions=${html`<${Btn} small=${true} kind="ghost" aria-expanded=${String(open)} tip="Show or hide the eight things the style score is made of. Remembered in this browser." tipPos="left" onClick=${() => { local.set(STYLE_OPEN_KEY, !open); setOpen(!open); }}>${open ? 'Hide the parts' : 'Show the parts'}<//>`}>
+    <${StyleStrip} airlines=${st.airlines || []} meId=${me.id} />
+    ${rivals.length === 0 && html`<p class="muted xs mt-1">No other airline in this game yet: rivals appear on this line as they are founded.</p>`}
+    ${open && html`<div class="st-parts">${(s.parts || []).map((p) => { const d = STYLE_PART[p.k] || {}, note = noteOf(p); return html`<button type="button" key=${p.k} class="st-part" aria-label=${`${p.label}: ${note}. Open ${d.where || 'where it is set'}.`} onClick=${() => d.to && go(...d.to)}
+      data-tip=${tip(p.label, d.moves?.(k), ['Now', note], ['Position', `${num(p.v * 100)} of 100 toward full-service`], ['Weight in the score', pct(p.w)], ['Adds to your score', `${num(p.w * p.v * 100, 1)} of ${num(p.w * 100)} points`], { note: `Changed on ${d.where}. Click to go there.` })}>
+      <span class="row between nowrap"><span class="l ellipsis">${p.label}</span><span class="muted xs num">${pct(p.w)}</span></span>
+      <span class="st-bar" aria-hidden="true"><i style=${{ width: clamp(p.v * 100, 0, 100) + '%' }}></i></span>
+      <span class="n">${note}</span>
+    </button>`; })}</div>
+    <p class="muted xs mt-2">Each bar runs from low-cost (empty) to full-service (full); the percentage is its weight in the score. Neither end is better: what matters is that fares, costs and product fit each other.</p>`}
+  <//>`;
+}
 
 // ---------------------------------------------------------------------------------------------------
 // pricing
@@ -93,10 +131,20 @@ function Pricing({ store }) {
 // ---------------------------------------------------------------------------------------------------
 // product
 // ---------------------------------------------------------------------------------------------------
+// the four fee sliders: [policy key, label, wording at zero, left tick, right tick (default: the maximum in today's money), step]
+const FEE_UI = [
+  ['bagFee', 'Checked-bag fee', 'bags fly free', 'free'],
+  ['seatFee', 'Seat-selection fee', 'free to choose a seat', 'free'],
+  ['carryOnFee', 'Carry-on fee', 'carry-ons are free', 'free'],
+  ['onboard', 'Food and drink sold on board', 'nothing is sold', 'nothing sold'],
+].map(([key, label, zero, lo]) => [key, label, zero, lo, null, key === 'onboard' ? 0.5 : 1]);
 function Product({ store }) {
   const st = store.game, me = store.me, S = store.staticData, pol = me.pol || {}, P0 = pol.product || {}, L = S?.limits || {}, g = st.game;
   const cpiNow = st.world?.cpi || 1, c = cpiNow * prodIdx(g.t), last = lastOf(me);
-  const [mealHrs, setMealHrs] = useLive(P0.mealHrs ?? 99), [crew, setCrew] = useLive(P0.crew ?? 1), [bag, setBag] = useLive(pol.bagFee || 0);
+  const [mealHrs, setMealHrs] = useLive(P0.mealHrs ?? 99), [crew, setCrew] = useLive(P0.crew ?? 1);
+  // the four fees: live while a slider is dragged (fees1), in force (fees0); 2020 dollars, shown × today's price level
+  const [bag, setBag] = useLive(pol.bagFee || 0), [seat, setSeat] = useLive(pol.seatFee || 0), [carry, setCarry] = useLive(pol.carryOnFee || 0), [onb, setOnb] = useLive(pol.onboard || 0);
+  const fees0 = policy.feesOf(pol), fees1 = { bagFee: bag, seatFee: seat, carryOnFee: carry, onboard: onb };
   const [nb, setNb] = useLive(pol.turnNB ?? 45), [wb, setWb] = useLive(pol.turnWB ?? 85);
   const usage = useMemo(() => pairUsage(me), [me.fleet]);
   const P1 = { mealHrs, drinks: !!P0.drinks, crew, ife: P0.ife || 0 };
@@ -106,7 +154,11 @@ function Product({ store }) {
   const m0 = model(P0), m1 = model(P1);
   const est = (m) => (last?.service && m0 > 0 ? (last.service * m) / m0 : m * c);
   const meals = rts.filter((x) => x.block > mealHrs).length, meals0 = rts.filter((x) => x.block > (P0.mealHrs ?? 99)).length;
-  const score = policy.serviceScore(P1, bag), score0 = policy.serviceScore(P0, pol.bagFee || 0), parts = policy.serviceParts(P1, bag);
+  const score = policy.serviceScore(P1, fees1), score0 = policy.serviceScore(P0, fees0), parts = policy.serviceParts(P1, fees1), parts0 = policy.serviceParts(P0, fees0);
+  // fees and extras: revenue per passenger (2020 dollars), how the fare looks, the era's resentment of fees
+  const F = policy.fees(), SET = { bagFee: setBag, seatFee: setSeat, carryOnFee: setCarry, onboard: setOnb };
+  const rev1 = policy.feeRevenue(fees1), rev0 = policy.feeRevenue(fees0), biasL = policy.feeBias(fees1, g.t, 'L'), biasB = policy.feeBias(fees1, g.t, 'B'), era = policy.bagEra(g.t);
+  const feesMoved = FEE_UI.some(([key]) => Math.abs(fees1[key] - fees0[key]) > 1e-9), paxMonth = last?.pax || 0, fare = me.unit?.fare || null;
   // cabin crew by type
   const types = useMemo(() => { const m = new Map(); for (const p of me.fleet || []) { const e = m.get(p.model) || { model: p.model, n: 0, seats: 0, bh: 0 }; e.n++; e.seats += p.seats || aircraft(p.model)?.seats || 0; e.bh += p.chain?.length ? p.blockDay || 0 : 0; m.set(p.model, e); } return [...m.values()].map((e) => ({ ...e, seats: Math.round(e.seats / e.n) })).sort((x, y) => y.n - x.n); }, [me.fleet]);
   const faHours = (k) => sum(types, (e) => e.bh * policy.cabinCrewFor(k, e.seats));
@@ -147,10 +199,10 @@ function Product({ store }) {
         </div>
         <div class="rc-ctl">
           <div class="col">
-            <${Toggle} label="Complimentary drinks" tip=${tip('Complimentary drinks', 'On: drinks are free on every flight. Off: passengers buy on board.', ['Cost per passenger', `${usd((0.9 + 0.35 * avgBlock) * c, 2)} on a ${num(avgBlock, 1)} h flight`], ['Service score', '+0.40'], NOTE_POLICY)} checked=${!!P0.drinks} onChange=${(v) => setPol(store, 'drinks', v)} />
+            <${Toggle} label="Complimentary drinks" tip=${tip('Complimentary drinks', 'On: drinks are free on every flight. Off: nothing is poured free; sell food and drink instead under Fees and extras.', ['Cost per passenger', `${usd((0.9 + 0.35 * avgBlock) * c, 2)} on a ${num(avgBlock, 1)} h flight`], ['Service score', '+0.40'], NOTE_POLICY)} checked=${!!P0.drinks} onChange=${(v) => setPol(store, 'drinks', v)} />
           </div>
           <div class="side">
-            <${Fx} label="Drinks" value=${P0.drinks ? `${usd((0.9 + 0.35 * avgBlock) * c, 2)} per passenger` : 'buy on board'} note=${`${usd(0.9 * c, 2)} + ${usd(0.35 * c, 2)} per hour, for +0.40 on the service score. About ${money(sum(rts, (x) => x.pax * (0.9 + 0.35 * x.block)) * c)} a month on last month's traffic.`} />
+            <${Fx} label="Drinks" value=${P0.drinks ? `${usd((0.9 + 0.35 * avgBlock) * c, 2)} per passenger` : (pol.onboard || 0) > 0 ? 'sold on board' : 'none served'} note=${`${usd(0.9 * c, 2)} + ${usd(0.35 * c, 2)} per hour, for +0.40 on the service score. About ${money(sum(rts, (x) => x.pax * (0.9 + 0.35 * x.block)) * c)} a month on last month's traffic.`} />
           </div>
         </div>
         <div class="rc-ctl">
@@ -175,18 +227,39 @@ function Product({ store }) {
             <${Fx} label="Premium cabins" value=${gens[gen]?.label || '—'} note=${`Each generation makes premium cabins sell better on flights over 2½ hours, lifts reputation by 1.5 and widens a widebody Business seat by a quarter of an economy seat. Refit: 2% of new price per widebody${wbFleet.length ? ` (${money(sum(wbFleet, (p) => (aircraft(p.model)?.price || 0) * 1e6 * cpiNow * 0.02))} for yours)` : ''}.`} />
           </div>
         </div>
-        <div class="rc-ctl">
-          <div>
-            <${PolicySlider} store=${store} k="bagFee" tip=${gloss('bagFee', ['In force', pol.bagFee ? `${usd(pol.bagFee * cpiNow)} today` : 'bags fly free'], NOTE_POLICY)} label="Checked-bag fee" value=${pol.bagFee || 0} min=${0} max=${L.bagFee?.[1] ?? 60} step=${1} format=${(v) => (v ? `${usd(v * cpiNow)} today` : 'bags fly free')} onLive=${setBag} ticks=${['free', `${usd((L.bagFee?.[1] ?? 60) * cpiNow)}`]}
-              hint="Set in 2020 dollars and indexed to prices." />
-          </div>
-          <div class="side">
-            <${Fx} label="Fee revenue a month" value=${money(policy.bagRevenue(bag) * cpiNow * (last?.pax || 0))} was=${money(policy.bagRevenue(pol.bagFee || 0) * cpiNow * (last?.pax || 0))} note=${`${usd(policy.bagRevenue(bag) * cpiNow, 2)} per passenger (45% of them check a bag at this price).`} />
-            <${Fx} label=${policy.bagBias(bag, g.t) < 1 ? 'How much cheaper your fares look' : 'How much dearer your fares look'} value=${`${pct(policy.bagBias(bag, g.t) - 1, 1, { sign: true })} leisure · ${pct(policy.bagBiasBiz(bag, g.t) - 1, 1, { sign: true })} business`} tone=${policy.bagBias(bag, g.t) > 1 ? 'neg' : policy.bagBias(bag, g.t) < 1 ? 'pos' : ''}
-              note=${policy.bagNorm(g.t) > 0 ? `Travellers compare your fee with what other airlines charge: about ${usd(policy.bagNorm(g.t) * cpiNow)} today. Charge more and your fares look dearer; charge less and “bags fly free” wins you leisure travellers.` : policy.bagEra(g.t) > 1 ? `Nobody else charges for bags yet (the industry starts in 2008): travellers resent a fee, ${num(policy.bagEra(g.t), 1)}× as much as they will once it is normal.` : 'Travellers add the fee to the fare when they compare.'} />
-            <${Fx} label="Service score" value=${num(parts.bag, 2)} was=${num(-(pol.bagFee || 0) / 60, 2)} tone=${bag > 0 ? 'neg' : ''} note="−1 point at the maximum fee." />
-          </div>
+      <//>
+      <${Panel} title="Fees and extras" tip=${gloss('fees')} sub="what you charge on top of the fare, in today's money">
+        <div class="rc-cols three mb-3">
+          <${Stat} label="Fee revenue per passenger" value=${usd(rev1 * cpiNow, 2)} sub=${feesMoved ? `in force ${usd(rev0 * cpiNow, 2)}` : 'all four together'}
+            tip=${tip('Fee revenue per passenger', 'Each fee × the share of passengers who pay it, plus what is sold on board. Booked as “Bag and other fees”.', ...FEE_UI.map(([key, label]) => [label, usd(policy.feeRevenueOne(key, fees1[key]) * cpiNow, 2)]), last?.pax > 0 && last.anc != null && ['Booked last month, per passenger', usd(last.anc / last.pax, 2)])} />
+          <${Stat} label="Fee revenue a month" value=${paxMonth ? money(rev1 * cpiNow * paxMonth) : '—'} sub=${paxMonth ? (feesMoved ? `in force ${money(rev0 * cpiNow * paxMonth)}` : `on last month's ${num(paxMonth)} passengers`) : 'once passengers have flown'}
+            tip=${tip('Fee revenue a month', 'Revenue per passenger × the passengers you carried last month. A fee that puts travellers off also costs tickets, which this figure does not count.', last?.anc != null && ['Booked last month', money(last.anc)])} />
+          <${Stat} label=${biasL < 1 ? 'Fares look cheaper' : 'Fares look dearer'} value=${`${pct(biasL - 1, 1, { sign: true })} leisure · ${pct(biasB - 1, 1, { sign: true })} business`} tone=${biasL > 1.0005 || biasB > 1.0005 ? 'neg' : biasL < 0.9995 ? 'pos' : ''}
+            sub=${feesMoved ? `in force ${pct(policy.feeBias(fees0, g.t, 'L') - 1, 1, { sign: true })} · ${pct(policy.feeBias(fees0, g.t, 'B') - 1, 1, { sign: true })}` : `service score ${parts.fees > 0 ? '+' : ''}${num(parts.fees, 2)} from fees`}
+            tip=${tip('How your fares look with the fees', 'Travellers add what you charge beyond the going rate to the fare when they compare airlines; where you charge less than the others, your fares look cheaper.', 'A little above the norm is barely noticed; far above it is resented more than in proportion.', ...FEE_UI.filter(([key]) => key !== 'onboard').map(([key, label]) => [label, `${pct(policy.feeBiasOne(key, fees1[key], g.t, 'L'), 1, { sign: true })} · ${pct(policy.feeBiasOne(key, fees1[key], g.t, 'B'), 1, { sign: true })}`]), era > 1 && { note: `Fees are not normal yet in ${g.year}: anything above the norm is resented ${num(era, 1)}× as much as it will be from 2010.` })} />
         </div>
+        ${FEE_UI.map(([key, label, zero, lo, hi, step]) => { const v = fees1[key], v0 = fees0[key], f = F[key], max = L[key]?.[1] ?? 0, norm = policy.feeNorm(key, g.t), perPax = policy.feeRevenueOne(key, v) * cpiNow, perPax0 = policy.feeRevenueOne(key, v0) * cpiNow;
+          const bL = policy.feeBiasOne(key, v, g.t, 'L'), bB = policy.feeBiasOne(key, v, g.t, 'B'), b0 = policy.feeBiasOne(key, v0, g.t, 'L'), b0B = policy.feeBiasOne(key, v0, g.t, 'B');
+          const say = (x) => (x ? `${usd(x * cpiNow, step < 1 ? 2 : 0)} today` : zero), svc = key === 'onboard' ? parts.onboard : -(v / (f?.svc || 1)), svc0 = key === 'onboard' ? parts0.onboard : -(v0 / (f?.svc || 1));
+          if (!max || (key !== 'onboard' && !f)) return null; // an older server without this fee
+          return html`<div class="rc-ctl" key=${key}>
+            <div>
+              <${PolicySlider} store=${store} k=${key} tip=${gloss(key, ['In force', say(v0)], NOTE_POLICY)} label=${label} value=${v0} min=${0} max=${max} step=${step} format=${say} onLive=${SET[key]} ticks=${[lo, hi || usd(max * cpiNow, step < 1 ? 2 : 0)]} />
+            </div>
+            <div class="side">
+              <${Fx} label="Revenue a month" value=${paxMonth ? money(perPax * paxMonth) : `${usd(perPax, 2)} a passenger`} was=${paxMonth ? money(perPax0 * paxMonth) : `${usd(perPax0, 2)} a passenger`}
+                note=${key === 'onboard' ? (v > 0 ? `${usd(perPax, 2)} per passenger: ${pct(policy.onboardTake(v))} of them buy at this price, 1.2 items each. The dearer the menu the fewer buy; takings are highest near ${usd(9 * cpiNow, 2)}.` : `Nothing is sold. Takings per passenger are highest at an average price near ${usd(9 * cpiNow, 2)}.`)
+                  : `${usd(perPax, 2)} per passenger: ${pct(f.take)} of them pay it.`} />
+              ${key === 'onboard' ? html`<${Fx} label="How your fares look" value="no effect" note="Travellers do not count the trolley when they compare fares." />`
+                : html`<${Fx} label=${bL < 0 ? 'How much cheaper your fares look' : 'How much dearer your fares look'} value=${`${pct(bL, 1, { sign: true })} leisure · ${pct(bB, 1, { sign: true })} business`} was=${Math.abs(v - v0) > 1e-9 ? `${pct(b0, 1, { sign: true })} · ${pct(b0B, 1, { sign: true })}` : undefined} tone=${bL > 0.0005 || bB > 0.0005 ? 'neg' : bL < -0.0005 ? 'pos' : ''}
+                  note=${[norm > 0 ? `Other airlines charge about ${usd(norm * cpiNow)} this year: match it and nothing changes, charge less and your fares look cheaper.` : era > 1 ? `Nobody else charges for this yet${key === 'bagFee' ? ' (the industry starts in 2008)' : key === 'seatFee' ? ' (the industry starts in 2009)' : ''}: travellers resent it ${num(era, 1)}× as much as they will once fees are normal.` : 'No other airline charges for this, so every dollar counts against you.',
+                    `A little above the norm is barely noticed; ${usd((f.soft || 22) * cpiNow)} above it, each dollar is felt twice as much.`,
+                    fare && bL > 0.0005 ? `On your average fare of ${usd(fare)} it looks like ${usd(bL * fare, 2)} more to a leisure traveller, for ${usd(perPax, 2)} earned.` : null].filter(Boolean).join(' ')} />`}
+              <${Fx} label="Service score" value=${`${svc > 0 ? '+' : ''}${num(svc, 2)}`} was=${`${svc0 > 0 ? '+' : ''}${num(svc0, 2)}`} tone=${svc < -0.004 ? 'neg' : svc > 0.004 ? 'pos' : ''} note=${key === 'onboard' ? 'Having something to buy on board is worth +0.15, whatever the price.' : `−1 point for every ${usd(f.svc * cpiNow)} charged.`} />
+            </div>
+          </div>`; })}
+        <p class="rc-note mt-3">Fees are set in 2020 dollars and follow prices by themselves, so a fee keeps its weight as the years pass. A small fee is barely noticed and a large one is resented more than in proportion: each has a sweet spot, and it sits lower for an airline that lives on business travellers.</p>
+        <${Why} label="formula" title="Fees and extras"><${Formula}>revenue per passenger = fee × share who pay${'\n'}  (${Object.entries(F).map(([, f]) => `${f.label.toLowerCase()} ${pct(f.take)}`).join(', ')})${'\n'}on-board sales = price × 0.5 × e^(−price ÷ 9) × 1.2${'\n'}above the norm: fare looks dearer by gap × k × (1 + gap ÷ ${F.bagFee?.soft || 22}) × era${'\n'}below the norm: cheaper by gap × k × 0.6${'\n'}k leisure / business: ${Object.entries(F).map(([, f]) => `${f.label.toLowerCase()} ${(f.kL * 100).toFixed(2)}% / ${(f.kB * 100).toFixed(2)}%`).join(', ')} per dollar${'\n'}era = ${num(era, 1)} this year (4 until 2004, 1 from 2010)${'\n'}service score: −1 per ${Object.entries(F).map(([, f]) => `${f.svc} (${f.label.toLowerCase()})`).join(', ')} dollars; +0.15 if anything is sold on board${'\n'}(all in 2020 dollars)<//><//>
       <//>
       <${Panel} title="Turn times" tip=${gloss('turn')} sub="minimum scheduled ground time between flights">
         <div class="rc-ctl">
@@ -215,13 +288,13 @@ function Product({ store }) {
       <${Panel} title="Service score" tip=${gloss('service')} sub="what passengers perceive, 1 to 5">
         <div class="row between"><span class="rc-stat"><span class="v num">${num(score, 2)}</span></span>${Math.abs(score - score0) > 0.004 && html`<span class="muted small num">in force ${num(score0, 2)}</span>`}</div>
         <${Gauge} value=${score} min=${1} max=${5} format=${(v) => num(v, 0)} marks=${[{ at: K.allianceMinService, label: 'alliance 2.6' }, { at: 3, label: '' }]} compare=${Math.abs(score - score0) > 0.004 ? { at: score0, label: 'in force' } : null} label="Service score" />
-        <div class="mt-3"><${Waterfall} share=${false} table=${false} format=${(v) => num(v, 2)} steps=${[{ label: 'Basics', value: parts.base, total: true }, { label: 'Meals', value: parts.meals }, { label: 'Drinks', value: parts.drinks }, { label: 'Cabin crew', value: parts.crew }, { label: 'Entertainment', value: parts.ife }, parts.bag ? { label: 'Bag fee', value: parts.bag } : null, { label: 'Service score', value: score, total: true }]} /></div>
+        <div class="mt-3"><${Waterfall} share=${false} table=${false} format=${(v) => num(v, 2)} steps=${[{ label: 'Basics', value: parts.base, total: true }, { label: 'Meals', value: parts.meals }, { label: 'Drinks', value: parts.drinks }, { label: 'Cabin crew', value: parts.crew }, { label: 'Entertainment', value: parts.ife }, parts.bag ? { label: 'Bag fee', value: parts.bag } : null, parts.seat ? { label: 'Seat-selection fee', value: parts.seat } : null, parts.carryOn ? { label: 'Carry-on fee', value: parts.carryOn } : null, parts.onboard ? { label: 'On-board sales', value: parts.onboard } : null, { label: 'Service score', value: score, total: true }].filter(Boolean)} /></div>
         <div class="mt-3">
           <${Fx} label="Business travellers' appeal, against a 3.0 airline" value=${pct(Math.exp(K.serviceBeta.biz * (score - 3)) - 1, 1, { sign: true })} />
           <${Fx} label="Leisure travellers' appeal" value=${pct(Math.exp(K.serviceBeta.leis * (score - 3)) - 1, 1, { sign: true })} />
           <${Fx} label="Pull on reputation" value=${`${score >= 3 ? '+' : '−'}${num(Math.abs(7 * (score - 3)), 1)}`} note="Reputation drifts toward 50 plus 7 per point of service above 3 (with on-time, morale, fleet age and lounges)." />
         </div>
-        <${Why} label="formula" title="Service score"><${Formula}>1.2${'\n'}+ 1.3 × clamp(1 − (meal threshold − 1 h) ÷ 4.5, 0, 1)${'\n'}+ 0.4 if drinks are free${'\n'}+ 0.75 × √(crew per 50 seats − 1)${'\n'}+ 0.3 × entertainment level${'\n'}− bag fee ÷ 60${'\n'}kept between 1 and 5<//><//>
+        <${Why} label="formula" title="Service score"><${Formula}>1.2${'\n'}+ 1.3 × clamp(1 − (meal threshold − 1 h) ÷ 4.5, 0, 1)${'\n'}+ 0.4 if drinks are free${'\n'}+ 0.75 × √(crew per 50 seats − 1)${'\n'}+ 0.3 × entertainment level${'\n'}− ${Object.entries(F).map(([, f]) => `${f.label.toLowerCase()} fee ÷ ${f.svc}`).join(' − ')} (2020 dollars)${'\n'}+ 0.15 if food and drink are sold on board${'\n'}kept between 1 and 5<//><//>
       <//>
     </div></div>
   </div>`;
@@ -258,7 +331,7 @@ function Loyalty({ store }) {
             note=${`The first dollars count most: half the maximum by 1.0%. A programme takes two years to mature${(pol.ffpPct || 0) > 0 && me.ffp?.since != null ? `; yours is at ${pct(age(1))} (since ${dateOf(me.ffp.since)})` : ''}.`} />
           <${Fx} label="A business traveller in a city where you fly half the departures" value=${pct(Math.exp(K.loyaltyBeta * policy.ffpPull(x) * age(x || 0.001) * 0.5) - 1, 0, { sign: true })} note="Loyalty works where you are big: the pull is multiplied by your share of departures in the traveller's home metro. Leisure travellers feel 35% of it." />
           <${Fx} label="Highest load factor you can sell" value=${pct(lfCap * (1 - policy.ffpAward(x) * age(x || 0.001)), 1)} was=${pct(lfCap * (1 - policy.ffpAward(pol.ffpPct || 0) * age(pol.ffpPct || 0)), 1)} note=${`Award passengers take ${pct(policy.ffpAward(x), 1)} of the seats on every flight, lowering the era's ${pct(lfCap)} ceiling.`} />
-          <${Why} label="formula" title="Loyalty"><${Formula}>pull = 1.45 × (1 − e^(−spend ÷ 1.5%))${'\n'}award seats = spend × 2.2${'\n'}appeal (business) = 1.1 × pull × maturity × your share of departures in the home metro${'\n'}maturity = months since launch ÷ 24 (0.2 to 1)<//><//>
+          <${Why} label="formula" title="Loyalty"><${Formula}>pull = 1.45 × (1 − e^(−spend ÷ 1.5%))${'\n'}award seats = spend × 1.4${'\n'}appeal (business) = 1.6 × pull × maturity × your share of departures in the home metro${'\n'}maturity = months since launch ÷ 24 (0.2 to 1)<//><//>
         </div>
       </div>`}
     <//>
@@ -520,7 +593,10 @@ function Deputies({ store }) {
   const [thr, setThr] = useLive(d.growth ?? 50000);
   const growthOn = d.growth != null;
   return html`<div class="grid">
-    <div class="c8"><${Panel} title="Deputies" sub="standing rules that act at the turn of each month" flush=${true}
+    <div class="c8 stack"><${Panel} title="How much should deputies do?" sub="one choice that sets the switches below" tip=${gloss('depPreset')}>
+      <${DeputyPresets} store=${store} />
+    <//>
+    <${Panel} title="Deputies" sub="standing rules that act at the turn of each month" flush=${true}
       tip=${tip('Deputies', 'Standing rules that act for you when each month runs. Each reports what it did in the inbox.', 'Switching one on or off is free and takes effect with the next month. An away airline runs all of them.')}>
       <ul class="plain list">
         ${DEPUTIES.map(([k, name, text, gid, never]) => { const extra = [never, me.away ? { warn: AWAY_WARN } : NOTE_DEPUTY]; return html`<li key=${k}><div style="flex:none;padding-top:2px"><${Toggle} checked=${!!d[k] || me.away} disabled=${me.away} tip=${gloss(gid, ...extra)} onChange=${(v) => setPol(store, `deputies.${k}`, v)} /></div><div class="grow"><div class="strong"><${Term} id=${gid} extra=${extra}>${name}<//></div><div class="dim small">${text}</div></div></li>`; })}
@@ -545,6 +621,7 @@ export default function Commercial({ store, args = [] }) {
   if (!st || !me) return html`<${EmptyState} title="No airline yet" text="Found an airline to set its commercial policies." />`;
   const tab = VIEWS[args[0]] ? args[0] : 'pricing', View = VIEWS[tab], last = lastOf(me);
   return html`<div>
+    <${StyleReadout} store=${store} />
     <div class="row between mb-3" style="align-items:flex-end">
       <${Tabs} value=${tab} onChange=${(id) => go('commercial', id)} tabs=${TABS.map(([id, label]) => ({ id, label, tip: TAB_TIP[id], badge: id === 'loyalty' && (me.cardOffers || []).length ? (me.cardOffers || []).length : id === 'alliances' && (me.csIn || []).length ? (me.csIn || []).length : null }))} />
       <div class="row loose small dim nowrap hide-sm" style="padding-bottom:6px">

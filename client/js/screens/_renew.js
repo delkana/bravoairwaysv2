@@ -3,7 +3,7 @@
 // state `me.pol.deputies.renew` (null = off). Away / holiday airlines run it at AWAY_AGE automatically.
 import { html, useState, useEffect } from '/vendor/preact.mjs';
 import { num, plural, href } from '../lib.js';
-import { cx, Btn, Toggle, SliderField, tip } from '../ui.js';
+import { cx, Btn, Toggle, SliderField, tip, confirmDialog } from '../ui.js';
 import { gloss } from '../glossary.js';
 
 export const RENEW_MIN = 10, RENEW_MAX = 40, RENEW_DEFAULT = 24, AWAY_AGE = 26;
@@ -91,4 +91,52 @@ export function RenewControl({ store, compact }) {
       ${!on && !away && html`<div class="muted xs mt-1">Switching it on starts at ${RENEW_DEFAULT} years; the figures above are for that age.</div>`}
     </div>
   </li>`;
+}
+
+// =====================================================================================================
+// deputy presets: one choice instead of seven switches (Home's checklist and Commercial › Deputies)
+// Server contract: action `deputyPreset { preset: 'handsoff' | 'balanced' | 'handson' }`. It flips the switches in me.pol.deputies;
+// 'handsoff' also puts every route on auto-pricing and the load-factor rule, 'handson' takes every route off auto-pricing.
+// =====================================================================================================
+/** [id, name, one line on what it means] */
+export const DEPUTY_PRESETS = [
+  ['handsoff', 'Hands-off', 'Deputies run the airline: fares, frequencies, new routes for idle aircraft, fleet renewal and leases. You can still change anything yourself.'],
+  ['balanced', 'Balanced', 'Deputies set fares and frequencies and keep the airline solvent. Opening routes and renewing the fleet stay with you.'],
+  ['handson', 'Hands-on', 'You set fares and frequencies yourself. Deputies only renew leases and step in before the cash runs out.'],
+];
+// what each preset switches: [pricing, load-factor rule, lease renewal, fleet (hush kits), solvency, growth, fleet renewal]
+const PRESET_SW = { handsoff: [1, 1, 1, 1, 1, 1, 1], balanced: [1, 1, 1, 1, 1, 0, 0], handson: [0, 0, 1, 0, 1, 0, 0] };
+const SW_NAME = ['Pricing', 'Load-factor rule', 'Lease renewal', 'Fleet (hush kits)', 'Solvency', 'Growth', RENEW_NAME];
+/** the preset the deputy switches match right now, or null when they have been set by hand to something else */
+export function presetOf(me) {
+  const d = me?.pol?.deputies; if (!d) return null;
+  const now = [!!d.pricing, !!d.lfRule, !!d.leaseRenew, !!d.fleet, !!d.solvency, d.growth != null, d.renew != null];
+  return Object.keys(PRESET_SW).find((k) => PRESET_SW[k].every((v, i) => !!v === now[i])) || null;
+}
+/**
+ * DeputyPresets: the three-way "How much should deputies do?" choice. props: store, compact (narrower cards, for Home's checklist)
+ * A preset that would rewrite per-route switches on an airline that already has routes asks first.
+ */
+export function DeputyPresets({ store, compact }) {
+  const me = store.me, away = !!me?.away;
+  if (!me) return null;
+  const cur = presetOf(me), routes = me.routes || [];
+  const pick = async (id, name) => {
+    const hit = id === 'handson' ? routes.filter((r) => r.auto).length : id === 'handsoff' ? routes.filter((r) => !r.auto || r.lfRule === false).length : 0;
+    if (hit > 0 && !(await confirmDialog({ title: `Switch to ${name}?`, confirmLabel: `Switch to ${name}`,
+      text: id === 'handson' ? `${plural('route', hit)} on auto-pricing will keep today’s fares until you change them yourself: the pricing deputy and the load-factor rule are switched off.`
+        : `${plural('route', hit)} with manual fares or outside the load-factor rule will be handed to the deputies: auto-pricing and the load-factor rule are switched on for every route.` }))) return null;
+    return store.act({ type: 'deputyPreset', preset: id });
+  };
+  return html`<div class=${cx('dep-presets', compact && 'compact')} role="group" aria-label="How much should deputies do?">
+    ${DEPUTY_PRESETS.map(([id, name, text]) => html`<button type="button" key=${id} class=${cx('card', cur === id && !away && 'selected')} aria-pressed=${String(cur === id && !away)} disabled=${away} onClick=${() => pick(id, name)}
+      data-tip=${tip(`${name} deputies`, text, ...SW_NAME.map((n, i) => [n, PRESET_SW[id][i] ? (i === 5 ? 'on, any route expected to pay' : i === 6 ? `on, at ${RENEW_DEFAULT} years` : 'on') : 'off']),
+        id === 'handson' ? 'Every route is taken off auto-pricing.' : id === 'handsoff' ? 'Every route is put on auto-pricing and the load-factor rule. Growth and fleet renewal keep a threshold or age you set earlier.' : 'Per-route switches are left as they are: the pricing deputy only sets fares on routes that are on auto-pricing (Routes screen).',
+        id === 'balanced' && routes.length > 0 && ['Routes on auto-pricing now', `${num(routes.filter((r) => r.auto).length)} of ${num(routes.length)}`],
+        away ? { warn: 'The airline is away, so every deputy is running. Give any order to take back control.' } : { note: 'Free, and takes effect when the next month runs. Each switch can still be changed on Commercial › Deputies.' })}>
+      <span class="row between nowrap"><span class="strong">${name}</span>${cur === id && !away && html`<span class="badge accent">in force</span>`}</span>
+      <span class="dim small">${text}</span>
+    </button>`)}
+    ${cur == null && !away && html`<span class="muted xs dep-custom">The switches are set by hand and match none of the three.</span>`}
+  </div>`;
 }

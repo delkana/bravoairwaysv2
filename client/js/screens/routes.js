@@ -412,7 +412,9 @@ function WhyTab({ store, r, mk }) {
   const bs = m && real > 0 ? m.realB / real : bizShareOf(r.a, r.b) ?? 0.3;
   const roiDaily = real != null && !m.noRoi ? Math.max(real / (K.weeks * 2 * K.roiPaxPerFlight), K.roiMinFreq) / 7 : null;
   const myDaily = Math.max(s.freq, 0.5) / 7, ref = roiDaily ?? 1;
-  const fee = me.pol?.bagFee || 0, restrict = me.pol?.restrict ?? 0, morale = me.labor?.staff?.morale ?? 50;
+  // every fee together (bag, seat selection, carry-on): how much dearer or cheaper the fare looks against what other airlines charge this year
+  const feeL = policy.feeBias(me.pol || {}, g.t, 'L') - 1, feeB = policy.feeBias(me.pol || {}, g.t, 'B') - 1;
+  const restrict = me.pol?.restrict ?? 0, morale = me.labor?.staff?.morale ?? 50;
   const age = g.t - r.openT, ramp = age >= K.rampMonths ? 1 : K.rampStart + (1 - K.rampStart) * (Math.max(0, age) / K.rampMonths);
   const T = [
     { label: 'Fares vs reference', biz: -fb.biz * (mB - 1), leis: -fb.leis * (mL - 1), note: `leisure ${times(mL)}, business ${times(mB)} paid on average` },
@@ -422,7 +424,8 @@ function WhyTab({ store, r, mk }) {
     { label: 'Reputation', biz: K.repBeta.biz * (me.rep - 50), leis: K.repBeta.leis * (me.rep - 50), note: `${num(me.rep)} against 50` },
     { label: 'Staff morale', biz: Math.log(1 + (morale - 50) * 0.0015), leis: Math.log(1 + (morale - 50) * 0.0015), note: `Cabin & Ground morale ${num(morale)}` },
     restrict < 1 && { label: 'Flexible fare rules', biz: 0, leis: policy.leisureBonus(restrict), note: 'leisure travellers like fewer restrictions' },
-    fee > 0 && { label: 'Bag fee', biz: -fb.biz * mB * (policy.bagBiasBiz(fee, g.t) - 1), leis: -fb.leis * mL * (policy.bagBias(fee, g.t) - 1), note: 'makes the fare look dearer' },
+    (Math.abs(feeL) > 0.0005 || Math.abs(feeB) > 0.0005) && { label: 'Fees and extras', biz: -fb.biz * mB * feeB, leis: -fb.leis * mL * feeL,
+      note: `bag, seat and carry-on fees against what other airlines charge: the fare looks ${pct(Math.abs(feeL), 1)} ${feeL < 0 ? 'cheaper' : 'dearer'} to leisure travellers, ${pct(Math.abs(feeB), 1)} ${feeB < 0 ? 'cheaper' : 'dearer'} to business travellers` },
     ramp < 1 && { label: 'New route, still building', biz: Math.log(ramp), leis: Math.log(ramp), note: `month ${age + 1} of ${K.rampMonths}` },
   ].filter(Boolean).map((x) => ({ ...x, value: Math.exp(bs * x.biz + (1 - bs) * x.leis) - 1 }));
   return html`<div class="grid">

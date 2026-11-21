@@ -4,6 +4,7 @@ import { api, go, href, planRoute, local, money, pct, num, cents, dateOf, dateSh
 import { cx, Panel, Btn, PillTabs, Badge, KpiTile, Sparkline, Waterfall, TrendChart, Legend, SERIES, Why, EmptyState, Spinner, confirmDialog, TailFin, tip as tipText } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
 import { draftFlow } from './_draft.js';
+import { DeputyPresets } from './_renew.js';
 import { SeasonStrip, CompanyHistory, Trophies, historyOf } from '../gfx.js';
 
 // last month index the player has seen, per game and airline (kept across visits)
@@ -78,6 +79,24 @@ function Away({ st }) {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// The first eight months of an airline that has routes: early losses are normal, and what the game is about. Dismissed per game and airline.
+// (60% and four months are the engine's new-route ramp: params rampStart / rampMonths, also in the glossary under "New-route ramp".)
+const FIRST_MONTHS = 8;
+const firstKey = (st) => `firstMonths.${st.game.id}.${st.me.id}`;
+function FirstMonths({ st }) {
+  const me = st.me, g = st.game, key = firstKey(st);
+  const [, bump] = useState(0);
+  if (me.foundedT == null || g.t - me.foundedT >= FIRST_MONTHS || !(me.routes || []).length || local.get(key)) return null;
+  const left = FIRST_MONTHS - (g.t - me.foundedT);
+  return html`<div class="banner info mb-3" role="note"><span class="ico">i</span><div class="grow">
+    <b>Early losses are normal.</b> A <${Term} id="ramp">new route<//> starts at about 60% of its eventual traffic and builds over four months, so the first results understate what your network will earn: give routes a few months before you cut them.
+    The goal is to grow your <${Term} id="stake">stake index<//> (100 at founding): each decade is ranked by its growth and its size, and the most <${Term} id="decadePts">decade points<//> wins the campaign.
+    <div class="row mt-2"><${Btn} small=${true} tip=${tipText('Hide this note', 'It is for an airline’s first eight months and goes away by itself after that.', ['Months left', String(left)], { note: 'Remembered for this airline in this browser.' })} onClick=${() => { local.set(key, true); bump((x) => x + 1); }}>Got it<//>
+      <${Btn} small=${true} kind="ghost" tip="Open the standings: the stake index of every airline and the decade points." onClick=${() => go('industry', 'standings')}>Standings<//></div>
+  </div></div>`;
+}
+
+// ---------------------------------------------------------------------------------------------------
 function Checklist({ store }) {
   const st = store.game, me = st.me, g = st.game;
   const hubs = Object.entries(me.stations || {}).filter(([, s]) => s.type === 'hub' || s.type === 'focus').map(([id]) => id);
@@ -93,7 +112,23 @@ function Checklist({ store }) {
       action: canEnd ? html`<${Btn} small=${true} kind="primary" disabled=${!scheduled} tip=${scheduled ? gloss('endMonth') : tipText(null, { warn: 'Schedule at least one aircraft first: with no timetable, the month would run with no flights.' })} onClick=${() => store.hostOp('endTurn', { n: 1 })}>End month<//>` : null },
   ];
   const f = me.founding;
+  // quick start: the headquarters becomes a hub if the airline has none, then the auto-draft's preview opens there (nothing is scheduled until it is confirmed)
+  const hubIds = Object.entries(me.stations || {}).filter(([, s]) => s.type === 'hub').map(([id]) => id);
+  const qsAt = hubs.length === 0 || hubs.includes(me.home) ? me.home : hubIds[0] || hubs[0], qsCity = airport(qsAt)?.city || apCode(qsAt), qsNeedsHub = hubs.length === 0;
+  const quickStart = async () => {
+    if (qsNeedsHub) { const r = await store.act({ type: 'station', ap: qsAt, kind: 'hub' }, { quiet: true }); if (!r.ok) return null; }
+    return draftFlow(store, qsAt);
+  };
   return html`<${Panel} class="mb-3" title="Getting off the ground" sub="Founding gave you a company and aircraft. The network is yours to build.">
+    ${!scheduled && html`<div class="quickstart">
+      <div class="q-main">
+        <${Btn} kind="primary" onClick=${quickStart} tip=${tipText(`Quick start from ${qsCity}`, qsNeedsHub ? `Makes ${apCode(qsAt)}, your headquarters, a hub, then shows the routes and timetables an auto-draft would give your idle aircraft from there.` : `Shows the routes and timetables an auto-draft would give your idle aircraft from ${apCode(qsAt)}.`,
+          'You see the list first: nothing is scheduled until you confirm it, and the whole draft can be undone until a timetable changes or the month runs.', qsNeedsHub ? { note: `Making ${apCode(qsAt)} a hub is free and stays even if you close the preview; it can be turned back into a station on Network.` } : { note: 'Costs nothing.' })}>Quick start from ${qsCity}<//>
+        <span class="txt dim small">${qsNeedsHub ? `Makes ${apCode(qsAt)} your hub and` : 'It'} shows the routes an auto-draft would fly with your ${plural('aircraft', (me.fleet || []).length, 'aircraft')}. You confirm before anything is scheduled, or build it step by step below.</span>
+      </div>
+      <div class="mt-3"><div class="strong small mb-2">How much should deputies do? <span class="muted" style="font-weight:500">Change it at any time on Commercial › Deputies.</span></div>
+        <${DeputyPresets} store=${store} compact=${true} /></div>
+    </div>`}
     <ul class="plain checklist">${steps.map((s, i) => html`<li key=${i} class=${cx(s.done && 'done')}><span class="box">${s.done ? '✓' : i + 1}</span><div class="grow"><div class="what strong">${s.what}</div>${!s.done && html`<div class="dim small">${s.text}</div>`}${!s.done && s.action && html`<div class="mt-2">${s.action}</div>`}</div></li>`)}</ul>
     ${f && html`<div class="banner mt-2"><span class="ico">★</span><div><b><${Term} id="founding">Founding allowance<//></b> until ${deadlineLabel(f.untilT, g)}: scarce assets your first timetable needs are granted on the spot —
       up to ${plural('slot', f.slots)} and ${plural('daily international right', f.rights)}${f.gates ? `, and about ${plural('gate', f.gates)} at constrained airports` : ''}.</div></div>`}
@@ -520,6 +555,7 @@ export default function Home({ store, args }) {
     <${Banners} st=${st} />
     <div class="grid">
       <div class="c8">
+        <${FirstMonths} st=${st} />
         <${Away} st=${st} />
         <${NeedsYou} store=${store} />
         <${Tiles} me=${me} st=${st} />

@@ -9,30 +9,63 @@ import { aircraftValue, newPrice, orderPrice, leaseRate, heavyCheckCost, fuelPer
 import { cabinPresets, resolveCfg, cfgSeats, cfgLabel, seatArea, floorArea } from './cabins.js';
 import { leadMonths, lessorCap } from './market.js';
 import { windowOf, unionAsk, requiredRaise, GROUPS } from './labor.js';
-import { serviceScore, IFE, LIMITS, TECH_TURN, hasLounge, loungeFit } from './policy.js';
+import { serviceScore, IFE, LIMITS, TECH_TURN, hasLounge, loungeFit, FEES, FEE_SOFT, onboardRevenue, feeRevenue, bagEra } from './policy.js';
 import { slotControlled, needsRights, allianceList, fareBounds } from './rules.js';
 import { cardOffers } from './actions.js';
-import { fleetPresets, trunkFit, caTrunkScale } from './state.js';
+import { fleetPresets, trunkFit, caTrunkScale, startFit } from './state.js';
 import { rightsSupply } from './docket.js';
 
 export function staticData() {
   return {
-    airports: W.airports.map((a) => ({ id: a.id, tf: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).fit : undefined, ts: a.ctry === 'CA' ? Math.round(caTrunkScale(a) * 1000) / 1000 : undefined, tfWhy: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).why || undefined : undefined, icao: a.icao || null, name: a.name, city: a.city, sub: a.sub, ctry: a.ctry, region: a.region, lat: a.lat, lon: a.lon, metro: a.metro, od: a.od, leis: a.leis, biz: a.biz, season: a.season, cost: a.cost, rwy: a.rwy, gates: a.gates, eas: a.eas, slot: a.slot, hub: a.hub, tz: tzOf(a), con: isConstrained(a) })),
+    airports: W.airports.map((a) => ({ id: a.id, tf: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).fit : undefined, fit: a.ctry === 'US' || a.ctry === 'CA' ? startFit(a) : undefined, ts: a.ctry === 'CA' ? Math.round(caTrunkScale(a) * 1000) / 1000 : undefined, tfWhy: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).why || undefined : undefined, icao: a.icao || null, name: a.name, city: a.city, sub: a.sub, ctry: a.ctry, region: a.region, lat: a.lat, lon: a.lon, metro: a.metro, od: a.od, leis: a.leis, biz: a.biz, season: a.season, cost: a.cost, rwy: a.rwy, gates: a.gates, eas: a.eas, slot: a.slot, hub: a.hub, tz: tzOf(a), con: isConstrained(a) })),
     aircraft: W.aircraft, regional: W.regional, regionalClasses: REGIONAL_CLASSES,
     alliances: allianceList().map((x) => ({ id: x.id, name: x.name, year: x.year, hubs: x.hubs, note: x.note })),
-    archetypes: P.archetypes, limits: LIMITS, ife: IFE, premiumGens: P.premiumGens, scope: P.scopeLevels, techTurn: TECH_TURN,
+    archetypes: P.archetypes, fees: Object.fromEntries(Object.entries(FEES).map(([k, f]) => [k, { label: f.label, take: f.take, kL: f.kL, kB: f.kB, svc: f.svc, soft: FEE_SOFT }])), limits: LIMITS, ife: IFE, premiumGens: P.premiumGens, scope: P.scopeLevels, techTurn: TECH_TURN,
     params: { flagScaleCA: 0.75, mct: P.mct, maxWait: P.maxWait, bankDepOffset: P.bankDepOffset, gateRent: P.gateRent, hub: P.hub, focus: P.focus, station: P.station, regionalStage: P.regionalStage, loungeSeat: P.loungeSeat, fareBeta: P.fareBeta, freqBeta: P.freqBeta, connPenalty: P.connPenalty, rm: P.rm, familyFixed: P.familyFixed, allianceDues: P.allianceDues, decadePts: P.decadePts, window: P.window, heavyCheckPct: P.heavyCheckPct, hushkitPct: P.hushkitPct, reconfigPct: P.reconfigPct, depositPct: P.depositPct, volumeDisc: P.volumeDisc, launchDiscount: P.launchDiscount, dealerHaircut: P.dealerHaircut, saleLeaseback: P.saleLeaseback,
       leaseDepositMonths: P.leaseDepositMonths, leaseEarlyMonths: P.leaseEarlyMonths, cockpitBase: P.cockpitBase, cockpitPerSeat: P.cockpitPerSeat, cockpit3: P.cockpit3, cabinPerHr: P.cabinPerHr, maintPerHr: P.maintPerHr, productivity: P.productivity, refiPct: P.refiPct, maxIssuePct: P.maxIssuePct, issueDiscount: P.issueDiscount },
     history: { fuel: HIST.FUEL, cpi: HIST.CPI, baseRate: HIST.BASE_RATE, regulation: HIST.REGULATION, openSkies: HIST.OPEN_SKIES, openSkiesCA: HIST.OPEN_SKIES_CA },
   };
 }
 
+/**
+ * Where an airline sits between low-cost and full-service, 0..100, worked out from what it actually does:
+ * fare rules, service, cabins, turn times, network, loyalty, fees and fleet. parts[].v is 0 (low-cost) .. 1 (full-service).
+ */
+export function styleOf(game, a) {
+  const t = game.t, y = yearOf(t), p = a.pol, cl = (x) => clamp(x, 0, 1);
+  let seats = 0, prem = 0, dense = 0;
+  for (const pl of a.fleet) { const m = ac(pl.model); if (!m) continue; const c = pl.cfg && typeof pl.cfg === 'object' ? pl.cfg : resolveCfg(m, a.cfg[pl.model] || 'std', y, p.premiumGen || 1); const n = cfgSeats(c); seats += n; prem += (c.F || 0) + (c.J || 0) + (c.W || 0) * 0.5; if (c.dense) dense += n; }
+  const st = Object.values(a.stations), hub = st.some((s) => s.type === 'hub'), banked = st.some((s) => s.type === 'hub' && s.bankT?.length), focus = st.some((s) => s.type === 'focus');
+  const fams = new Set(a.fleet.map((pl) => ac(pl.model)?.family).filter(Boolean)).size;
+  const extra = Object.entries(FEES).reduce((s, [k, f]) => s + Math.max(0, (p[k] || 0) - f.norm(t)) * f.take, 0) + onboardRevenue(a);
+  const parts = [
+    { k: 'fares', label: 'Fare rules', w: 0.2, v: cl(p.restrict ?? 0.5), note: (p.restrict ?? 0.5) < 0.35 ? 'simple fares' : (p.restrict ?? 0.5) > 0.7 ? 'fenced fares' : 'some restrictions' },
+    { k: 'service', label: 'Service on board', w: 0.2, v: cl((serviceScore(a) - 1) / 3.4), note: `service score ${(Math.round(serviceScore(a) * 10) / 10).toFixed(1)}` },
+    { k: 'cabins', label: 'Cabins', w: 0.15, v: seats ? cl(prem / seats / 0.12) * 0.8 + (1 - dense / seats) * 0.2 : 0.5, note: seats ? `${Math.round((prem / seats) * 100)}% premium seats${dense > seats / 2 ? ', tight pitch' : ''}` : 'no aircraft' },
+    { k: 'turns', label: 'Turn times', w: 0.1, v: cl(((p.turnNB ?? 40) - 25) / 25), note: `${Math.round(p.turnNB ?? 40)} min` },
+    { k: 'network', label: 'Network', w: 0.1, v: banked ? 1 : hub ? 0.7 : focus ? 0.35 : 0, note: banked ? 'banked hub' : hub ? 'hub' : focus ? 'focus cities' : 'point to point' },
+    { k: 'loyalty', label: 'Loyalty and lounges', w: 0.1, v: cl((p.ffpPct || 0) / 0.02 * 0.6 + (hasLounge(a) ? 0.25 : 0) + (a.alliance ? 0.15 : 0)), note: [(p.ffpPct || 0) > 0 ? 'loyalty programme' : null, hasLounge(a) ? 'lounges' : null, a.alliance ? 'alliance' : null].filter(Boolean).join(', ') || 'none' },
+    { k: 'fees', label: 'Fees and extras', w: 0.1, v: 1 - cl(extra / 14), note: extra > 0.5 ? `about ${Math.round(extra)} dollars a passenger above the norm` : 'at or below what others charge' },
+    { k: 'fleet', label: 'Fleet', w: 0.05, v: fams <= 1 ? 0 : fams === 2 ? 0.4 : fams === 3 ? 0.7 : 1, note: `${fams || 0} aircraft ${fams === 1 ? 'family' : 'families'}` },
+  ];
+  const score = Math.round(parts.reduce((s, x) => s + x.w * x.v, 0) * 100);
+  const label = score < 14 ? 'Ultra-low-cost' : score < 42 ? 'Low-cost' : score < 62 ? 'Hybrid' : score < 82 ? 'Full-service' : 'Premium full-service';
+  return { score, label, parts: parts.map((x) => ({ k: x.k, label: x.label, w: x.w, v: Math.round(x.v * 100) / 100, note: x.note })) };
+}
+/** twelve-month unit figures: cost and revenue per seat-mile, yield, average fare and trip length */
+function unitOf(a) {
+  const m = a.fin.m.slice(-12), sum = (k) => m.reduce((s, r) => s + (r[k] || 0), 0);
+  const asm = sum('asm'), rpm = sum('rpm'), pax = sum('pax'), rev = sum('rev'), net = sum('net'), paxRev = sum('paxRev') + sum('prem'), tax = sum('tax');
+  if (!(asm > 0) || !(pax > 0)) return null;
+  return { casm: (rev - net - tax) / asm, rasm: rev / asm, yield: rpm > 0 ? paxRev / rpm : 0, fare: paxRev / pax, stage: rpm / pax, lf: rpm / asm, anc: sum('anc') / pax, months: m.length };
+}
 const publicAirline = (game, a) => {
   const last = a.fin.m.at(-1);
   return {
     id: a.id, name: a.name, code: a.code, icao: a.icao || null, callsign: a.callsign || null, color: a.color, ctry: a.ctry, home: a.home, archetype: a.archetype, dead: !!a.dead, away: !!a.away,
     idx: Math.round(a.score.idx * 10) / 10, pts: a.score.pts, idxHist: a.score.hist.filter((_, i, h) => i % 3 === (h.length - 1) % 3),
     fleet: a.fleet.length, routes: a.routes.length, pax: last?.pax || 0, rev: last?.rev || 0, net: last?.net || 0, lf: last?.lf || 0, yield: last?.yield || 0, casm: last?.casm || 0, rasm: last?.rasm || 0,
+    style: a.dead ? null : (({ score, label }) => ({ score, label }))(styleOf(game, a)), unit: unitOf(a),
     rep: Math.round(a.rep), ontime: a.ontime, alliance: a.alliance, equity: Math.round(a.equity || 0), credit: a.credit?.grade,
     hubs: Object.entries(a.stations).filter(([, s]) => s.type !== 'station').map(([id, s]) => ({ id, type: s.type })),
     members: a.members.map((m) => ({ name: m.name, role: m.role, user: game._viewHost ? m.user : undefined })), ready: !!a.ready,
@@ -115,7 +148,8 @@ export function buildView(game, user) {
     cash: Math.round(me.cash), revolver: me.revolver, loans: me.loans.map((l) => ({ ...l, principal: Math.round(l.principal), pay: Math.round(l.pay) })), debt: Math.round(totalDebt(me)), deposits: Math.round(me.deposits || 0),
     shares: me.shares, equity: Math.round(me.equity || me.stake0), mark: Math.round(markEquity(game, me)), price: me.price, credit: me.credit, issuedThisYear: me.issuedThisYear || 0,
     score: { idx: me.score.idx, pts: me.score.pts, hist: me.score.hist }, stake0: me.stake0,
-    pol: me.pol, cfg: me.cfg, service: serviceScore(me), hasLounge: hasLounge(me),
+    pol: me.pol, cfg: me.cfg, service: serviceScore(me), hasLounge: hasLounge(me), style: styleOf(game, me), unit: unitOf(me),
+    feeInfo: { norms: Object.fromEntries(Object.entries(FEES).map(([k, f]) => [k, Math.round(f.norm(t) * 10) / 10])), era: bagEra(t), perPax: Math.round(feeRevenue(me) * 100) / 100 },
     fleet: me.fleet.map((p) => tailView(game, me, p, t)), orders: me.orders, standing: me.standing,
     routes: me.routes.map((r) => ({ id: r.id, subsidy: (() => { const c = game.eas.contracts[r.a]?.holder === me.id ? game.eas.contracts[r.a] : game.eas.contracts[r.b]?.holder === me.id ? game.eas.contracts[r.b] : null; return c && t >= c.startT && t < c.endT ? Math.round(c.subsidy) : 0; })(), a: r.a, b: r.b, d: Math.round(r.d || 0), reg: r.reg || [], pL: r.pL, pB: r.pB, auto: r.auto, lfRule: r.lfRule !== false, openT: r.openT, stat: r.stat, hist: r.hist, rightsAt: r.rightsAt || null, bounds: fareBounds(me.ctry, r.a, r.b, t) })),
     stations, slots: me.slots, rights: me.rights, founding: me.founding && (game.phase === 'lobby' || t <= me.founding.untilT) ? me.founding : null,

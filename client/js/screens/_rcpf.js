@@ -2,8 +2,8 @@
 // the stylesheet loader, client-side mirrors of the small engine formulas (so controls can show live consequences),
 // a few fetch helpers, and the chart/gauge pieces the shared ui.js does not have.
 import { html, Component, useState, useEffect, useRef } from '/vendor/preact.mjs';
-import { api, getStore, airport, airports, distanceMi, yearOf, monthOf, tOf, pct, num, usd, sum, clamp, apCode, getCodeMode } from '../lib.js';
-import { cx, useSize, seriesColor, Legend, SliderField, AirlineTag, Why, Spinner, Info, tip as tx } from '../ui.js';
+import { api, getStore, airport, airports, distanceMi, yearOf, monthOf, tOf, pct, num, usd, cents, sum, clamp, apCode, getCodeMode, airlineCode } from '../lib.js';
+import { cx, useSize, seriesColor, Legend, SliderField, AirlineTag, Why, Spinner, Info, EmptyState, tip as tx } from '../ui.js';
 import { gloss } from '../glossary.js';
 
 // ---------------------------------------------------------------------------------------------------
@@ -78,12 +78,26 @@ export const blockHours = (dMi, speedKt) => (dMi * K.nmPerMi) / (speedKt || 450)
 // ---------------------------------------------------------------------------------------------------
 export const policy = {
   tech: () => stat().techTurn || { NB: 22, WB: 50, long: 85 },
-  /** components of the service score; the score is their sum clamped to 1..5 */
-  serviceParts(p, bagFee = 0) {
-    const meals = 1.3 * clamp(1 - ((p.mealHrs ?? 99) - 1) / 4.5, 0, 1);
-    return { base: 1.2, meals, drinks: p.drinks ? 0.4 : 0, crew: Math.sqrt(Math.max(0, (p.crew ?? 1) - 1)) * 0.75, ife: 0.3 * (p.ife || 0), bag: -(bagFee || 0) / 60 };
+  /**
+   * The fees charged on top of the fare, with the engine's coefficients from static data (policy.js FEES):
+   * { bagFee, seatFee, carryOnFee: { label, take, kL, kB, svc, soft } }. An older server only knows the bag fee.
+   */
+  fees: () => stat().fees || { bagFee: { label: 'Checked bag', take: 0.45, kL: 0.0045, kB: 0.0018, svc: 60 } },
+  /** the four fee settings of a policy object (or a bare number = a bag fee and nothing else): { bagFee, seatFee, carryOnFee, onboard } */
+  feesOf: (x) => (typeof x === 'number' ? { bagFee: x, seatFee: 0, carryOnFee: 0, onboard: 0 } : { bagFee: x?.bagFee || 0, seatFee: x?.seatFee || 0, carryOnFee: x?.carryOnFee || 0, onboard: x?.onboard || 0 }),
+  /** service points each fee takes (on-board sales add 0.15 when anything is sold): { bagFee, seatFee, carryOnFee, onboard, total } */
+  feeServiceParts(fees) {
+    const f = policy.feesOf(fees), out = { onboard: f.onboard > 0 ? 0.15 : 0 };
+    for (const [k, c] of Object.entries(policy.fees())) out[k] = -(f[k] || 0) / c.svc;
+    out.total = Object.values(out).reduce((s, v) => s + v, 0);
+    return out;
   },
-  serviceScore(p, bagFee = 0) { const s = policy.serviceParts(p, bagFee); return clamp(s.base + s.meals + s.drinks + s.crew + s.ife + s.bag, 1, 5); },
+  /** components of the service score; the score is their sum clamped to 1..5. `fees` = a policy object with the four fees, or a bare bag fee */
+  serviceParts(p, fees = 0) {
+    const meals = 1.3 * clamp(1 - ((p.mealHrs ?? 99) - 1) / 4.5, 0, 1), fs = policy.feeServiceParts(fees);
+    return { base: 1.2, meals, drinks: p.drinks ? 0.4 : 0, crew: Math.sqrt(Math.max(0, (p.crew ?? 1) - 1)) * 0.75, ife: 0.3 * (p.ife || 0), bag: fs.bagFee || 0, seat: fs.seatFee || 0, carryOn: fs.carryOnFee || 0, onboard: fs.onboard, fees: fs.total };
+  },
+  serviceScore(p, fees = 0) { const s = policy.serviceParts(p, fees); return clamp(s.base + s.meals + s.drinks + s.crew + s.ife + s.fees, 1, 5); },
   /** onboard product cost per passenger for a flight of blockH hours, 2020 dollars */
   serviceCost(p, blockH) {
     let c = 0.4 + 0.25 * blockH;
@@ -105,14 +119,37 @@ export const policy = {
   maintIncident: (m) => Math.exp(-7 * (m - 1)),
   maintResale: (m) => 1 + (m - 1) * 0.3,
   ffpPull: (x) => 1.45 * (1 - Math.exp(-(x || 0) / 0.015)),
-  ffpAward: (x) => (x || 0) * 2.2,
+  ffpAward: (x) => (x || 0) * 1.4,
   bagEra(t) { const y = yearOf(t ?? 400); return y >= 2010 ? 1 : y <= 2004 ? 4 : 4 - 3 * ((y - 2004) / 6); },
   /** what the rest of the industry charges for a checked bag (2020 dollars) */
   bagNorm(t) { const y = yearOf(t ?? 400); return y < 2008 ? 0 : y < 2010 ? 12.5 * (y - 2007) : y < 2020 ? 25 + 0.5 * (y - 2010) : Math.min(35, 30 + 0.5 * (y - 2020)); },
-  bagRevenue: (fee) => (fee || 0) * 0.45,
-  bagGap(fee, t, k) { const gap = (fee || 0) - policy.bagNorm(t); return 1 + (gap >= 0 ? gap * k * policy.bagEra(t) : gap * k * 0.6); },
-  bagBias: (fee, t) => policy.bagGap(fee, t, 0.0045),
-  bagBiasBiz: (fee, t) => policy.bagGap(fee, t, 0.0018),
+  /** what others charge to pick a seat (2020 dollars): nothing until 2009, then a modest fee becomes common */
+  seatNorm(t) { const y = yearOf(t ?? 400); return y < 2009 ? 0 : y < 2015 ? 2 * (y - 2008) : Math.min(18, 12 + 0.4 * (y - 2014)); },
+  /** what the rest of the industry charges for a fee this year, 2020 dollars (nobody else charges for a carry-on) */
+  feeNorm: (key, t) => (key === 'bagFee' ? policy.bagNorm(t) : key === 'seatFee' ? policy.seatNorm(t) : 0),
+  /** food and drink sold on board: the share of passengers who buy at an average price, and the takings per passenger */
+  onboardTake: (price) => (price > 0 ? 0.5 * Math.exp(-price / 9) : 0),
+  onboardRevenue: (price) => (price || 0) * policy.onboardTake(price || 0) * 1.2,
+  /** revenue per passenger from one fee (2020 dollars); key 'onboard' = on-board sales */
+  feeRevenueOne: (key, v) => (key === 'onboard' ? policy.onboardRevenue(v) : (v || 0) * (policy.fees()[key]?.take || 0)),
+  /** fee and on-board sales revenue per passenger, 2020 dollars (policy.js feeRevenue). `fees` = a policy object, or a bare bag fee */
+  feeRevenue(fees) { const f = policy.feesOf(fees); return Object.keys(policy.fees()).reduce((s, k) => s + policy.feeRevenueOne(k, f[k]), 0) + policy.onboardRevenue(f.onboard); },
+  bagRevenue: (fees) => policy.feeRevenue(fees), // (older name: once the only fee)
+  /**
+   * how much dearer (+) or cheaper (−) one fee makes the fare look, as a fraction: seg 'L' leisure, 'B' business (one term of policy.js feeGap).
+   * Above the norm the effect is convex: a fee `soft` dollars over what others charge is felt twice as strongly per dollar.
+   */
+  feeBiasOne(key, v, t, seg = 'L') {
+    const c = policy.fees()[key]; if (!c) return 0;
+    const k = seg === 'B' ? c.kB : c.kL, gap = (v || 0) - policy.feeNorm(key, t);
+    return gap >= 0 ? gap * k * (c.soft ? 1 + gap / c.soft : 1) * policy.bagEra(t) : gap * k * 0.6;
+  },
+  /** all fees together: the factor a leisure / business traveller sees on your fare (1 = as priced). `fees` = a policy object, or a bare bag fee */
+  feeBias(fees, t, seg = 'L') { const f = policy.feesOf(fees); return 1 + Object.keys(policy.fees()).reduce((s, k) => s + policy.feeBiasOne(k, f[k], t, seg), 0); },
+  bagBias: (fees, t) => policy.feeBias(fees, t, 'L'),   // (older names)
+  bagBiasBiz: (fees, t) => policy.feeBias(fees, t, 'B'),
+  /** revenue per passenger the fees earn above what the rest of the industry charges, plus on-board sales (view.js styleOf: the "Fees and extras" part) */
+  feeExtra(fees, t) { const f = policy.feesOf(fees); return Object.entries(policy.fees()).reduce((s, [k, c]) => s + Math.max(0, f[k] - policy.feeNorm(k, t)) * c.take, 0) + policy.onboardRevenue(f.onboard); },
   loungeNeed: (bizDay) => Math.max(20, (bizDay || 0) / 22),
   loungeFit: (seats, bizDay) => (seats > 0 ? clamp(seats / policy.loungeNeed(bizDay), 0, 1) : 0),
 };
@@ -551,4 +588,126 @@ export function MarketPicture({ mk, me, stack }) {
     <${Carriers} me=${me} by=${m.by} roiPax=${m.roiPax} real=${m.realB + m.realL} refL=${m.refL} refB=${m.refB} noRoi=${m.noRoi} />
     ${m.roiPax == null && html`<p class="muted xs mt-2">Carrier figures appear after the next month has run.</p>`}`;
   return stack ? html`<div><${MarketDemand} m=${m} /><div class="mt-3">${carriers}</div></div>` : html`<div class="grid"><div class="c5"><${MarketDemand} m=${m} /></div><div class="c7">${carriers}</div></div>`;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// airline style (low-cost ↔ full-service) and unit-cost positioning — Commercial's readout and Industry › Positioning
+// ---------------------------------------------------------------------------------------------------
+/** the bands of the style score (view.js styleOf): [from, label, short label for a narrow strip] */
+export const STYLE_ZONES = [[0, 'Ultra-low-cost', 'Ultra'], [14, 'Low-cost', 'Low-cost'], [42, 'Hybrid', 'Hybrid'], [62, 'Full-service', 'Full'], [82, 'Premium full-service', 'Premium']];
+/** StyleBadge: an airline's style label as a small neutral pill (nothing for a liquidated airline or an older server). props: airline (public record or me) */
+export const StyleBadge = ({ airline, class: cls }) => (airline?.style ? html`<span class=${cx('badge', cls)} tabindex="0" data-tip=${gloss('style', [airline.name || 'This airline', `${airline.style.label} · ${airline.style.score} of 100`])}>${airline.style.label}</span>` : null);
+
+/**
+ * StyleStrip: every living airline placed along the low-cost ↔ full-service axis (airline.style.score, 0–100). Each is a dot in its own
+ * colour with its code beside it, on a stem down to the axis; labels are put in lanes so they never overlap. props: airlines (public records), meId
+ */
+export function StyleStrip({ airlines = [], meId, label = 'Airlines from low-cost to full-service' }) {
+  const ref = useRef(null), w = useSize(ref);
+  const [hi, setHi] = useState(null);
+  const A = (airlines || []).filter((a) => a && !a.dead && a.style && Number.isFinite(a.style.score));
+  const padL = 8, padR = 8, pw = Math.max(10, w - padL - padR), X = (v) => padL + (clamp(v, 0, 100) / 100) * pw;
+  // lanes: your own airline first (nearest the axis), then the rest from low-cost to full-service
+  const order = A.slice().sort((x, y) => (y.id === meId) - (x.id === meId) || x.style.score - y.style.score), lanes = [], pos = new Map();
+  for (const a of order) {
+    const mine = a.id === meId, r = mine ? 6 : 4.5, text = airlineCode(a) || a.name.slice(0, 3), tw = text.length * (mine ? 7.4 : 6.8) + 4, x = X(a.style.score);
+    const left = x + r + 8 + tw > w - 2; // no room on the right: the code goes on the left of the dot
+    const x0 = left ? x - r - 8 - tw : x - r - 3, x1 = left ? x + r + 3 : x + r + 8 + tw;
+    let lane = 0; while ((lanes[lane] || []).some(([a0, a1]) => x0 < a1 + 4 && x1 > a0 - 4)) lane++;
+    (lanes[lane] = lanes[lane] || []).push([x0, x1]);
+    pos.set(a.id, { x, r, text, left, lane, x0, x1 });
+  }
+  const laneH = 19, top = 6, nL = Math.max(1, lanes.length), axisY = top + nL * laneH + 2, bandH = 8, H = axisY + bandH + 16;
+  const yOf = (lane) => axisY - 11 - lane * laneH;
+  const tipA = hi != null ? A.find((a) => a.id === hi) : null, tp = tipA && pos.get(tipA.id);
+  return html`<div>
+    <div class="chart" ref=${ref} style=${{ height: H + 'px' }}>
+      ${w > 0 && html`<svg width=${w} height=${H} role="list" aria-label=${label}>
+        ${STYLE_ZONES.map(([from, name, short], i) => { const to = STYLE_ZONES[i + 1]?.[0] ?? 100, zw = X(to) - X(from), text = name.length * 6.1 < zw - 6 ? name : short.length * 6.1 < zw - 4 ? short : '';
+          return html`<g key=${name}><rect x=${X(from) + (i ? 1 : 0)} y=${axisY} width=${Math.max(0, zw - (i ? 1 : 0))} height=${bandH} rx="2" fill=${i % 2 ? 'var(--surface-3)' : 'var(--border-strong)'} data-tip=${tx(name, `Style scores from ${from} to ${to}.`)} />
+            ${text && html`<text x=${X(from) + zw / 2} y=${axisY + bandH + 12} text-anchor="middle">${text}</text>`}</g>`; })}
+        ${A.map((a) => { const p = pos.get(a.id), mine = a.id === meId, y = yOf(p.lane);
+          return html`<g key=${a.id} role="listitem" tabindex="0" class=${cx('mark', hi != null && hi !== a.id && 'dimmed')} aria-label=${`${a.name}: ${a.style.label}, ${a.style.score} of 100${mine ? ' (your airline)' : ''}`}
+            onPointerEnter=${() => setHi(a.id)} onPointerLeave=${() => setHi(null)} onFocus=${() => setHi(a.id)} onBlur=${() => setHi(null)} style="outline:none">
+            <line x1=${Math.round(p.x) + 0.5} x2=${Math.round(p.x) + 0.5} y1=${y} y2=${axisY + bandH} stroke=${mine ? 'var(--text)' : 'var(--muted)'} stroke-width=${mine ? 1.5 : 1} />
+            ${mine && html`<circle cx=${p.x} cy=${y} r=${p.r + 3} fill="var(--surface)" stroke="var(--text)" stroke-width="1.5" />`}
+            <circle cx=${p.x} cy=${y} r=${p.r} fill=${a.color} stroke="var(--surface)" stroke-width="1.5" />
+            <text class=${mine ? 'val' : 'lbl'} x=${p.left ? p.x - p.r - (mine ? 7 : 5) : p.x + p.r + (mine ? 7 : 5)} y=${y} text-anchor=${p.left ? 'end' : 'start'} dominant-baseline="central" style="font-family:var(--mono)">${p.text}</text>
+            <rect class="hit" x=${p.x0 - 2} y=${y - laneH / 2} width=${p.x1 - p.x0 + 4} height=${laneH} />
+          </g>`; })}
+      </svg>`}
+      ${tipA && tp && html`<div class="chart-tip" style=${{ top: Math.max(0, yOf(tp.lane) + 12) + 'px', left: tp.x > w / 2 ? undefined : Math.max(0, tp.x - 8) + 'px', right: tp.x > w / 2 ? Math.max(0, w - tp.x - 8) + 'px' : undefined }}>
+        <div class="t">${tipA.name}${tipA.id === meId ? ' · your airline' : ''}</div>
+        <div class="r"><span class="k" style=${{ background: tipA.color, height: '10px', borderRadius: '2px' }}></span><b>${tipA.style.score}</b><span>${tipA.style.label}</span></div></div>`}
+    </div>
+    <div class="row between nowrap muted xs" aria-hidden="true"><span>← low-cost</span><span>full-service →</span></div>
+  </div>`;
+}
+
+/**
+ * PositionChart: every living airline by twelve-month cost per seat-mile (x) and revenue per seat-mile (y), with the break-even diagonal:
+ * above it an airline earns more than it costs. One dot per airline in its colour, sized by fleet, with its code; a readout on hover or focus
+ * and a table twin. Airlines that have not flown a month (unit: null) are named under the chart. props: airlines (public records), meId, height
+ */
+export function PositionChart({ airlines = [], meId, height = 340 }) {
+  const ref = useRef(null), w = useSize(ref);
+  const [hi, setHi] = useState(null);
+  const [asTable, setAsTable] = useState(false);
+  const live = (airlines || []).filter((a) => a && !a.dead);
+  const P = live.filter((a) => a.unit && a.unit.casm > 0 && Number.isFinite(a.unit.rasm)), none = live.filter((a) => !P.includes(a));
+  const title = html`<span class="chart-title">Cost and revenue per seat-mile, last 12 months</span>`;
+  // the measured element is the outer box, which is there in every state (empty, chart, table), so the width is known when the first dots arrive
+  if (!P.length) return html`<div ref=${ref}><div class="chart-head">${title}</div><${EmptyState} title="No airline has flown a month yet" text="Each airline appears here once it has a month of flights: its cost per seat-mile across, its revenue per seat-mile up." /></div>`;
+  const vals = P.flatMap((a) => [a.unit.casm, a.unit.rasm]), vLo = Math.min(...vals), vHi = Math.max(...vals), span = Math.max(vHi - vLo, vHi * 0.15);
+  const ticks = niceTicks(Math.max(0, vLo - span * 0.18), vHi + span * 0.14, 5), d0 = ticks[0], d1 = ticks[ticks.length - 1];
+  const m = { l: 46, r: 14, t: 18, b: 34 }, pw = Math.max(40, w - m.l - m.r), ph = height - m.t - m.b;
+  const X = (v) => m.l + ((v - d0) / (d1 - d0 || 1)) * pw, Y = (v) => m.t + (1 - (v - d0) / (d1 - d0 || 1)) * ph;
+  const maxFleet = Math.max(1, ...P.map((a) => a.fleet || 0)), R = (a) => 5 + 9 * Math.sqrt((a.fleet || 0) / maxFleet);
+  const xEvery = Math.max(1, Math.ceil(ticks.length / Math.max(2, Math.floor(pw / 48))));
+  const big = P.slice().sort((a, b) => R(b) - R(a)); // large dots first, so a small airline is never hidden under a big one
+  const boxes = [];
+  const labels = P.slice().sort((a, b) => (b.id === meId) - (a.id === meId) || R(b) - R(a)).map((a) => {
+    const t = airlineCode(a) || a.name.slice(0, 3), tw = t.length * 6.8, r = R(a), cx0 = X(a.unit.casm), cy0 = Y(a.unit.rasm);
+    for (const [x, y] of [[cx0 + r + 5, cy0 - 6], [cx0 - r - 5 - tw, cy0 - 6], [cx0 - tw / 2, cy0 - r - 15], [cx0 - tw / 2, cy0 + r + 4]]) {
+      if (x < m.l + 1 || x + tw > w - 2 || y < 2 || y + 12 > m.t + ph) continue;
+      if (boxes.some((b) => x < b[0] + b[2] + 3 && x + tw + 3 > b[0] && y < b[1] + 12 && y + 12 > b[1])) continue;
+      boxes.push([x, y, tw]); return { a, t, x, y };
+    }
+    return null;
+  }).filter(Boolean);
+  const spread = (u) => `${u.rasm - u.casm >= 0 ? '+' : '−'}${cents(Math.abs(u.rasm - u.casm))}`;
+  const H = hi != null ? P.find((a) => a.id === hi) : null, narrow = w < 460;
+  const hx = H ? X(H.unit.casm) : 0, hy = H ? Y(H.unit.rasm) : 0;
+  const rowsOf = (a) => [['Style', a.style ? `${a.style.label} · ${a.style.score} of 100` : '—'], ['Cost per seat-mile', cents(a.unit.casm)], ['Revenue per seat-mile', `${cents(a.unit.rasm)} (${spread(a.unit)})`], ['Yield per passenger-mile', cents(a.unit.yield)],
+    ['Average fare', usd(a.unit.fare)], ['Average trip', `${num(a.unit.stage)} mi`], ['Load factor', pct(a.unit.lf, 1)], ['Fee revenue per passenger', usd(a.unit.anc, 2)], ['Fleet', `${num(a.fleet)} aircraft`]];
+  return html`<div ref=${ref}>
+    <div class="chart-head">${title}<${Legend} items=${[{ name: 'Break-even: revenue = cost', color: 'var(--muted)', line: true }]} /><span class="spacer"></span>
+      <button type="button" class="btn ghost sm chart-toggle" aria-pressed=${String(asTable)} data-tip="Switch between the chart and the same figures as a table" onClick=${() => setAsTable(!asTable)}>${asTable ? 'Chart' : 'Table'}</button></div>
+    ${asTable ? html`<div class="table-wrap"><table class="dt"><thead><tr><th>Airline</th><th>Style</th><th class="r">Cost / seat-mile</th><th class="r">Revenue / seat-mile</th><th class="r">Spread</th><th class="r">Yield</th><th class="r">Average fare</th><th class="r">Average trip</th><th class="r">Load factor</th><th class="r">Fees / passenger</th><th class="r">Fleet</th></tr></thead>
+      <tbody>${live.slice().sort((a, b) => (b.unit ? b.unit.rasm - b.unit.casm : -9) - (a.unit ? a.unit.rasm - a.unit.casm : -9)).map((a) => { const u = a.unit; return html`<tr key=${a.id} class=${a.id === meId ? 'active' : ''}><td><${AirlineTag} airline=${a} code=${true} /></td><td>${a.style ? `${a.style.label} · ${a.style.score}` : '—'}</td>
+        ${u ? html`<td class="r">${cents(u.casm)}</td><td class="r">${cents(u.rasm)}</td><td class=${cx('r', u.rasm < u.casm ? 'neg' : 'pos')}>${spread(u)}</td><td class="r">${cents(u.yield)}</td><td class="r">${usd(u.fare)}</td><td class="r">${num(u.stage)} mi</td><td class="r">${pct(u.lf, 1)}</td><td class="r">${usd(u.anc, 2)}</td>` : html`<td class="muted" colspan="8">no flights yet</td>`}
+        <td class="r">${num(a.fleet)}</td></tr>`; })}</tbody></table></div>`
+    : html`<div class="chart" style=${{ height: height + 'px' }}>
+      ${w > 0 && html`<svg width=${w} height=${height} role="group" aria-label="Cost against revenue per seat-mile, one dot per airline">
+        <path d=${`M${X(d0)},${Y(d0)}L${X(d1)},${Y(d1)}L${X(d0)},${Y(d1)}Z`} fill="var(--good)" opacity="0.07" />
+        ${ticks.map((t) => html`<g key=${'y' + t}><line class="gridline" x1=${m.l} x2=${m.l + pw} y1=${Math.round(Y(t)) + 0.5} y2=${Math.round(Y(t)) + 0.5} /><text x=${m.l - 6} y=${Y(t)} text-anchor="end" dominant-baseline="middle">${cents(t, 1)}</text></g>`)}
+        ${ticks.map((t, i) => (i % xEvery ? null : html`<g key=${'x' + t}><line class="gridline" x1=${Math.round(X(t)) + 0.5} x2=${Math.round(X(t)) + 0.5} y1=${m.t} y2=${m.t + ph} /><text x=${X(t)} y=${m.t + ph + 14} text-anchor=${i === 0 ? 'start' : 'middle'}>${cents(t, 1)}</text></g>`))}
+        <line class="cross" stroke-dasharray="5 4" x1=${X(d0)} y1=${Y(d0)} x2=${X(d1)} y2=${Y(d1)} />
+        <text x=${m.l + 6} y=${m.t + 12}>earns more than it costs</text><text x=${m.l + pw - 6} y=${m.t + ph - 7} text-anchor="end">costs more than it earns</text>
+        <text x=${m.l + pw} y=${height - 3} text-anchor="end">cost per seat-mile →</text><text x="0" y="10">revenue per seat-mile ↑</text>
+        ${big.map((a) => html`<g key=${a.id} class=${cx('mark', hi != null && hi !== a.id && 'dimmed')}>
+          ${a.id === meId && html`<circle cx=${X(a.unit.casm)} cy=${Y(a.unit.rasm)} r=${R(a) + 3} fill="none" stroke="var(--text)" stroke-width="1.5" />`}
+          <circle cx=${X(a.unit.casm)} cy=${Y(a.unit.rasm)} r=${R(a)} fill=${a.color} fill-opacity="0.88" stroke="var(--surface)" stroke-width="2" /></g>`)}
+        ${labels.map((l) => html`<text key=${'l' + l.a.id} class=${l.a.id === meId ? 'val' : 'lbl'} x=${l.x} y=${l.y + 10} style="font-family:var(--mono)">${l.t}</text>`)}
+        ${big.slice().reverse().map((a) => html`<circle key=${'h' + a.id} cx=${X(a.unit.casm)} cy=${Y(a.unit.rasm)} r=${R(a) + 6} fill="transparent" tabindex="0" role="img" style="outline:none"
+          aria-label=${`${a.name}: ${rowsOf(a).map(([k, v]) => `${k} ${v}`).join(', ')}`} onPointerEnter=${() => setHi(a.id)} onPointerLeave=${() => setHi(null)} onFocus=${() => setHi(a.id)} onBlur=${() => setHi(null)} />`)}
+      </svg>`}
+      ${H && html`<div class="chart-tip" style=${narrow ? { left: '0px', right: '0px', whiteSpace: 'normal', top: hy > height / 2 ? undefined : hy + R(H) + 8 + 'px', bottom: hy > height / 2 ? height - hy + R(H) + 8 + 'px' : undefined }
+        : { top: Math.max(0, Math.min(height - 200, hy - 40)) + 'px', left: hx > w / 2 ? undefined : hx + R(H) + 10 + 'px', right: hx > w / 2 ? w - hx + R(H) + 10 + 'px' : undefined }}>
+        <div class="t">${H.name}${H.id === meId ? ' · your airline' : ''}${H.unit.months < 12 ? ` · ${H.unit.months} ${H.unit.months === 1 ? 'month' : 'months'} flown` : ''}</div>
+        ${rowsOf(H).map(([k, v], i) => html`<div class="r" key=${k}><span class="k" style=${i === 0 ? { background: H.color, height: '10px', borderRadius: '2px' } : { background: 'transparent' }}></span><b>${v}</b><span>${k.toLowerCase()}</span></div>`)}
+      </div>`}
+    </div>`}
+    ${none.length > 0 && html`<p class="muted xs mt-1">Not on the chart yet (no month flown): ${none.map((a) => a.name).join(', ')}.</p>`}
+  </div>`;
 }
