@@ -344,7 +344,7 @@ export function MenuBtn({ label, items = [], kind, small, tip, disabled, icon, a
  * (code2 = a dimmed secondary code, e.g. an airport's other IATA / ICAO code; Enter matches either code exactly)
  * placeholder, small, disabled, clearable, autoFocus, mono
  */
-export function Combo({ value, onChange, search, display, placeholder, small, disabled, clearable, autoFocus, mono, width }) {
+export function Combo({ value, onChange, search, display, placeholder, small, disabled, clearable, autoFocus, mono, width, keepFocus }) {
   const wrap = useRef(null), input = useRef(null);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -354,7 +354,7 @@ export function Combo({ value, onChange, search, display, placeholder, small, di
   const opts = useMemo(() => (open ? search?.(q.trim()) || [] : []), [open, q, search]);
   useEffect(() => { if (autoFocus) input.current?.focus(); }, []);
   useEffect(() => { setHi(0); nav.current = false; }, [q]);
-  const pick = (o) => { typed.current = false; setOpen(false); setQ(''); onChange?.(o ? o.value : null); input.current?.blur(); };
+  const pick = (o) => { typed.current = false; setOpen(false); setQ(''); onChange?.(o ? o.value : null); if (keepFocus && o) { if (input.current) input.current.value = ''; input.current?.focus(); } else input.current?.blur(); };
   // Enter takes the best match for what is in the box *now*: a fast typist or a paste can press Enter before the list has
   // re-rendered, so the options are worked out again from the input's own value instead of trusting the drawn (stale) list.
   const enter = (e) => {

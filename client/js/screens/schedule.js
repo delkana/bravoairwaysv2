@@ -157,7 +157,7 @@ function HubCharts({ hub, ax, w, bucket, tref, apId, depOffset, station }) {
 // ---------------------------------------------------------------------------------------------------
 // Gantt
 // ---------------------------------------------------------------------------------------------------
-function GanttRow({ row, ax, w, tref, apId, selected, onSelect, onRetime, cap }) {
+function GanttRow({ row, ax, w, tref, apId, selected, onSelect, onRetime, onLock, cap }) {
   const { p, blocks } = row;
   const at = (ref, id) => hhmm(mod(ref - ax.off + tzOf(id))); // a time on the axis as local time at an airport
   const flightTip = (b) => { const l = b.l; return tipText(`${pairCode(l.from, l.to, '→')} · ${num(distanceMi(l.from, l.to))} mi`, `${airport(l.from)?.city || apCode(l.from)} to ${airport(l.to)?.city || apCode(l.to)}`,
@@ -195,8 +195,11 @@ function GanttRow({ row, ax, w, tref, apId, selected, onSelect, onRetime, cap })
   return html`<div class=${cx('nsf-g-row', selected && 'sel', p.problem && 'problem')}>
     <a class="nsf-g-label" href=${href('network', 'tail', p.id)} title=${labelTip}>
       <span class="ellipsis"><b class="code">${p.reg}</b> <span class="dim">${shortModel(p.model)}</span></span>
-      <span class="xs muted nowrap">${num(p.blockDay, 1)} h${(p.days ?? 127) !== 127 ? ` · ${daysMaskLabel(p.days)}` : ''}${p.problem ? ' · not flying' : ''}</span>
+      <span class="xs muted nowrap">${num(p.blockDay, 1)} h${(p.days ?? 127) !== 127 ? ` · ${daysMaskLabel(p.days)}` : ''}${p.problem ? ' · not flying' : ''}${p.lock ? ' · locked' : ''}</span>
     </a>
+    <button type="button" class=${cx('nsf-g-lock', p.lock && 'on')} aria-pressed=${String(!!p.lock)} aria-label=${`${p.lock ? 'Unlock' : 'Lock'} ${p.reg}`}
+      data-tip=${tipText(p.lock ? `${p.reg} is locked` : `Lock ${p.reg}`, p.lock ? 'Align schedules to banks and the automatic assign tools leave this aircraft’s times alone. Click to unlock.' : 'A locked aircraft keeps its times when you align schedules to banks, and the automatic assign tools do not add flights to it.', { note: 'You can still retime or edit a locked aircraft yourself.' })}
+      onClick=${(e) => { e.stopPropagation(); onLock?.(p, !p.lock); }}>${p.lock ? '🔒' : '🔓'}</button>
     <div class="nsf-g-track drag" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
       <div class="nsf-g-inner" ref=${inner}>
         ${row.first != null && bar('n0', ax.start, row.first, cx('night', row.nightKind), nightTip)}
@@ -256,6 +259,9 @@ function BankControls({ store, apId, station, hub, run }) {
       <${Btn} small=${true} kind="primary" disabled=${!banks.length} tip=${banks.length ? gloss('align') : gloss('align', { warn: 'Set bank times first.' })}
         onClick=${() => run({ type: 'align', ap: apId, window: win, ...(perSlot === 'auto' ? {} : { perSlot }) })}>Align schedules to banks<//>
       <${Btn} small=${true} disabled=${!undo} tip=${undo ? tipText('Undo align', `Puts back the first departures and holds the last align at ${apC} changed.`, { note: 'Available until a timetable changes or the month runs.' }) : tipText('Undo align', { warn: me.alignUndo ? `The last align was at ${apCode(me.alignUndo.ap)}: undo it from that station.` : 'Nothing to undo: no align since the last timetable change or month.' })} onClick=${() => run({ type: 'alignUndo' })}>Undo align<//>
+      ${(() => { const here = (me.fleet || []).filter((q) => q.chain?.length && (q.base === apId || q.chain.includes(apId))), nLock = here.filter((q) => q.lock).length; if (!here.length) return null;
+        return html`<${Btn} small=${true} kind="ghost" tip=${tipText(nLock ? `Unlock all ${nLock} locked aircraft` : `Lock all ${here.length} aircraft here`, nLock ? `Lets Align schedules to banks retime every aircraft that touches ${apC} again.` : `Freezes the times of every aircraft that touches ${apC}: Align schedules to banks will leave them all alone. Unlock the ones you want moved, or use the padlock on a single row.`, ['Locked now', `${nLock} of ${here.length}`])}
+          onClick=${() => run({ type: 'tailLock', planeIds: (nLock ? here.filter((q) => q.lock) : here).map((q) => q.id), on: !nLock })}>${nLock ? `Unlock all (${nLock})` : 'Lock all'}<//>`; })()}
       <${Btn} small=${true} tip=${gloss('hold', { note: `Removes every hold from the aircraft that touch ${apC}; flights after a hold move earlier. Asks first. No undo: align again or add holds in the tail editor.` })} onClick=${async () => { if (await confirmDialog({ title: `Clear all holds at ${apC}?`, text: `Removes the extra ground time from every aircraft that touches ${apC}. Flights after a hold move earlier.`, confirmLabel: 'Clear holds' })) run({ type: 'clearHolds', ap: apId }); }}>Clear all holds<//>
       <span class="muted xs">${perSlot === 'auto' ? `auto sizes the waves to the traffic${hub?.perSlot ? ` (last used ${hub.perSlot})` : ''}` : ''}</span>
     </div>` : html`<div class="row nsf-bankrow"><span class="muted small">Bank times and the align tool work at hubs and focus cities. ${apC} is a plain station.</span>
@@ -405,7 +411,7 @@ function ScheduleBody({ store, args }) {
             ${idle > 0 && html`<a class="small" href=${href('network')} data-tip=${gloss('spare', { note: 'Aircraft without a timetable have no row here. Click to see them in the Network fleet panel.' })}>${plural('idle aircraft', idle, 'idle aircraft')} not shown →</a>`}
           </div>
           ${rows.length === 0 && html`<${EmptyState} title=${`No aircraft fly through ${apC} yet`} text="Add round trips or build a rotation on the Network screen." action=${html`<${Btn} small=${true} onClick=${() => go('network', apId)}>Open Network<//>`} />`}
-          ${boxW > 0 && rows.map((row) => html`<${GanttRow} key=${row.p.id} row=${row} ax=${ax} w=${w} tref=${tref} apId=${apId} cap=${st.world?.rm?.lf} selected=${row.p.id === selTail} onSelect=${(id) => setSelTail(id === selTail ? null : id)} onRetime=${retime} />`)}
+          ${boxW > 0 && rows.map((row) => html`<${GanttRow} key=${row.p.id} row=${row} ax=${ax} w=${w} tref=${tref} apId=${apId} cap=${st.world?.rm?.lf} onLock=${(p, on) => run({ type: 'tailLock', planeIds: [p.id], on })} selected=${row.p.id === selTail} onSelect=${(id) => setSelTail(id === selTail ? null : id)} onRetime=${retime} />`)}
         </div>
       </div>
     <//>

@@ -240,7 +240,7 @@ app.post(`${G}/host`, auth, withGame, async (req, res) => {
   else if (op === 'rewind') {
     const snap = await store.get(`snap-${g.id}-${Number(req.body.t)}`); if (!snap) return res.status(404).json({ error: 'No snapshot for that January.' });
     if (snap.v !== SCHEMA) return res.status(400).json({ error: 'That snapshot was saved by an older version of the game and cannot be restored.' });
-    reconcileWorld(snap);
+    upgradeGame(snap); reconcileWorld(snap);
     const lost = g.airlines.filter((a) => !a.dead && !snap.airlines.some((b) => b.id === a.id)).map((a) => a.name);
     if (lost.length && !req.body.confirmLost) return res.status(409).json({ error: `Rewinding removes ${lost.length === 1 ? 'an airline' : `${lost.length} airlines`} founded after that January: ${lost.join(', ')}.`, lost });
     snap.members = g.members; snap.paused = true; snap.nextTickAt = null; games.set(g.id, snap); touch(snap); broadcast(g.id, { type: 'update' }); return res.json({ ok: true });

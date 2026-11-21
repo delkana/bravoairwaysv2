@@ -587,3 +587,13 @@ a.kpi[data-tip] { cursor: pointer; }
 }
 @media (min-width: 721px) { .only-sm { display: none !important; } }
 @media print { .topbar, .toasts { display: none; } body { background: #fff; color: #000; } }
+
+/* ---- phone widths: nothing may be wider than the screen ---- */
+.panel-head > h3 { min-width: 0; max-width: 100%; }
+.panel-head > h3 > .tabs, .panel-head .tabs { max-width: 100%; }
+.toasts { max-width: calc(100vw - 16px); }
+@media (max-width: 720px) {
+  .panel-head > .row.nowrap, .panel-head .row.tight.nowrap { flex-wrap: wrap; max-width: 100%; }
+  .panel-head > * { min-width: 0; max-width: 100%; }
+  .panel-head .select, .panel-head select { max-width: 100%; }
+}

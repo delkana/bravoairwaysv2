@@ -2,7 +2,7 @@
 // (base, first departure, operating days, the chain of airports with holds) and draws its day on the map in orange.
 // Deep links: go('network', airportId) · go('network', 'tail', planeId) · go('network', 'route', routeId)
 import { html, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from '/vendor/preact.mjs';
-import { api, go, href, local, money, usd, pct, num, hhmm, durMin, dateOf, airport, aircraft, airports, distanceMi, daysMaskLabel, getTheme, plural, clamp, apCode, apCodeAlt, pairCode, airlineCode, useCodeMode, getStore, yearOf, tOf } from '../lib.js';
+import { api, go, href, local, money, usd, pct, num, hhmm, durMin, dateOf, airport, aircraft, airports, distanceMi, daysMaskLabel, getTheme, plural, clamp, apCode, apCodeAlt, pairCode, airlineCode, useCodeMode, getStore, yearOf, tOf, toast } from '../lib.js';
 import { cx, Panel, Btn, Badge, Code, Select, NumberField, AirportPicker, EmptyState, Spinner, confirmDialog, tip as tipText, showTip, hideTip, Info, airlineTip } from '../ui.js';
 import { gloss } from '../glossary.js';
 import { draftFlow, undoDraft } from './_draft.js';
@@ -912,7 +912,12 @@ function TailEditor({ store, p, draft, dirty, setDraft, dropDraft, routes }) {
   const upd = (patch) => setDraft(tidy({ ...draft, ...patch }));
   const setHold = (i, v) => { const holds = draft.holds.slice(); holds[i] = v; setDraft({ ...draft, holds }); };
   const removeStop = (i) => { const chain = draft.chain.slice(), holds = draft.holds.slice(); chain.splice(i, 1); holds.splice(i, 1); setDraft(tidy({ ...draft, chain, holds })); };
-  const append = (id) => { if (!id || id === (last || draft.base)) return; setDraft({ ...draft, chain: [...draft.chain, id], holds: [...draft.holds, 0] }); };
+  const append = (id) => {
+    if (!id) return;
+    // the aircraft is already there: say so instead of ignoring the entry
+    if (id === (last || draft.base)) { toast(`${p.reg} is already at ${apCode(id)}${draft.chain.length ? '' : ' (its base)'}: the next stop has to be a different airport.`, 'warn'); return; }
+    setDraft({ ...draft, chain: [...draft.chain, id], holds: [...draft.holds, 0] });
+  };
   const toggleDay = (i) => { const d = (draft.days ^ (1 << i)) & 127; if (d) setDraft({ ...draft, days: d }); };
   const save = async () => { const r = await store.act({ type: 'tailSet', planeId: p.id, base: draft.base, depLocal: draft.depLocal, days: draft.days, chain: draft.chain, holds: draft.holds }); if (r.ok) dropDraft(); };
   const clear = async () => { if (!(await confirmDialog({ title: `Clear ${p.reg}'s timetable?`, text: 'The aircraft becomes idle. Routes it flew stay open (with no flights if nothing else serves them).', confirmLabel: 'Clear timetable', danger: true }))) return; const r = await store.act({ type: 'tailClear', planeIds: [p.id] }); if (r.ok) dropDraft(); };
@@ -951,7 +956,7 @@ function TailEditor({ store, p, draft, dirty, setDraft, dropDraft, routes }) {
             <button type="button" class="x" aria-label=${`Remove the stop at ${apCode(id)}`} title=${`Take ${apCode(id)} out of the chain. Nothing changes until you save.`} onClick=${() => removeStop(i)}>×</button>
           </span>`; })}
         <span class="nsf-arrow">${draft.chain.length ? '→' : ''}</span>
-        <span class="nsf-add"><${AirportPicker} small=${true} value=${null} placeholder="+ airport or city" onChange=${append} /></span>
+        <span class="nsf-add"><${AirportPicker} small=${true} value=${null} placeholder="+ airport or city" keepFocus=${true} onChange=${append} /></span>
         ${open && html`<${Btn} small=${true} tip=${`Adds the flight back to ${apCode(draft.base)}. A timetable must end the day at its base.`} onClick=${() => append(draft.base)}>↩ Return to ${apCode(draft.base)}<//>`}
       </div>
     </div>

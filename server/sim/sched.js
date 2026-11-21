@@ -9,7 +9,49 @@ import { turnMinutes } from './policy.js';
 import { clamp } from './util.js';
 
 export const DAY = 1440;
-export const tzOf = (a) => (a.ctry === 'US' && a.sub === 'HI' ? -600 : a.ctry === 'US' && a.sub === 'AK' ? -540 : Math.round(a.lon / 15) * 60); // minutes offset from UTC (standard time; Hawaii and Alaska by state)
+// ---- time zones: standard time, minutes from UTC. US states and Canadian provinces by their real zones (split states by where the
+// line runs), other countries by their civil time; anything not listed falls back to its longitude. No daylight saving. ----
+const zone = (list, v, o = {}) => { for (const k of list.split(' ')) o[k] = v; return o; };
+const US_TZ = { ...zone('CT DC DE FL GA IN KY MA MD ME MI NC NH NJ NY OH PA RI SC VA VT WV', -300), ...zone('AL AR IA IL KS LA MN MO MS ND NE OK SD TN TX WI', -360),
+  ...zone('AZ CO ID MT NM UT WY', -420), ...zone('CA NV OR WA', -480), AK: -540, HI: -600, PR: -240, VI: -240, GU: 600 };
+const CA_TZ = { BC: -480, YT: -480, AB: -420, NT: -420, SK: -360, MB: -360, ON: -300, QC: -300, NB: -240, NS: -240, PE: -240, NL: -210 };
+const CTRY_TZ = { ...zone('GB IE PT IS MA GH', 0), ...zone('NG FR NL BE DE CH AT ES IT DK SE NO PL CZ', 60), ...zone('GR FI TR IL EG JO ZA', 120), ...zone('RU SA QA ET KE', 180), AE: 240, IN: 330,
+  ...zone('TH VN', 420), ...zone('SG CN HK TW PH', 480), ...zone('JP KR', 540), AU: 600, ...zone('NZ FJ', 720), ...zone('PF CK', -600), MX: -360, ...zone('CR GT SV HN BZ NI', -360),
+  ...zone('BS JM CU KY TC HT PA CO EC PE', -300), ...zone('DO AW BB SX BM TT AG LC CW VE GY CL', -240), ...zone('AR BR UY', -180) };
+const AP_TZ = { CUN: -300, CZM: -300, SJD: -420, MZT: -420 };
+function zoneOf(a) {
+  if (AP_TZ[a.id] != null) return AP_TZ[a.id];
+  const lon = a.lon, lat = a.lat;
+  if (a.ctry === 'US') {
+    const s = a.sub;
+    if (s === 'FL') return lon < -85.4 ? -360 : -300;            // the Panhandle west of the Apalachicola
+    if (s === 'TN') return lon > -85.4 ? -300 : -360;            // East Tennessee
+    if (s === 'KY') return lon < -86.3 ? -360 : -300;
+    if (s === 'IN') return lon < -86.9 ? -360 : -300;            // the south-west and north-west corners
+    if (s === 'MI') return lon < -87.6 && lat < 46.6 ? -360 : -300; // the four counties on the Wisconsin line
+    if (s === 'TX') return lon < -104.9 ? -420 : -360;           // El Paso
+    if (s === 'ND') return lon < -101.5 && lat < 47.5 ? -420 : -360;
+    if (s === 'SD') return lon < -100.5 ? -420 : -360;
+    if (s === 'NE') return lon < -101 ? -420 : -360;             // the Panhandle
+    if (s === 'KS') return lon < -101.6 ? -420 : -360;
+    if (s === 'ID') return lat > 45.6 ? -480 : -420;             // the north keeps Pacific time
+    if (s === 'OR') return lon > -117.3 && lat < 44.5 ? -420 : -480;
+    if (US_TZ[s] != null) return US_TZ[s];
+  } else if (a.ctry === 'CA') {
+    const s = a.sub;
+    if (s === 'BC') return lon > -116.2 || (lat > 55 && lon > -123) ? -420 : -480; // the East Kootenays and the Peace River country
+    if (s === 'ON') return lon < -90 ? -360 : -300;              // north-western Ontario
+    if (s === 'NL') return lat < 52 && lon > -59.5 ? -210 : -240; // the island is half an hour ahead of Labrador
+    if (s === 'NU') return lon > -85 ? -300 : lon > -102 ? -360 : -420;
+    if (s === 'QC') return -300;
+    if (CA_TZ[s] != null) return CA_TZ[s];
+  } else if (CTRY_TZ[a.ctry] != null) return CTRY_TZ[a.ctry];
+  return Math.round(lon / 15) * 60;
+}
+const tzCache = new Map();
+export const tzOf = (a) => { let v = tzCache.get(a.id); if (v === undefined) { v = zoneOf(a); tzCache.set(a.id, v); } return v; };
+/** the offsets games were saved with before real time zones (longitude, with Hawaii and Alaska by state): used once to keep every saved timetable at the local times its owner chose */
+export const tzLegacy = (a) => (a.ctry === 'US' && a.sub === 'HI' ? -600 : a.ctry === 'US' && a.sub === 'AK' ? -540 : Math.round(a.lon / 15) * 60);
 export const toLocal = (utcMin, a) => (((utcMin + tzOf(a)) % DAY) + DAY) % DAY;
 export const toUtc = (localMin, a) => (((localMin - tzOf(a)) % DAY) + DAY) % DAY;
 export const dayCount = (m) => { let n = 0; for (let i = 0; i < 7; i++) if (m & (1 << i)) n++; return n; };
@@ -104,7 +146,7 @@ export function canAddRoundTrip(game, air, route, opts = {}) {
 export function addRoundTrip(game, air, route, opts = {}) {
   const hubby = (id) => (air.stations[id]?.type === 'hub' ? 2 : air.stations[id]?.type === 'focus' ? 1 : 0);
   const ends = hubby(route.a) >= hubby(route.b) ? [route.a, route.b] : [route.b, route.a];
-  const usable = (p) => p.status === 'active' && (!opts.model || p.model === opts.model) && (!opts.planeId || p.id === opts.planeId) && (!opts.only || opts.only.has(p.id));
+  const usable = (p) => p.status === 'active' && (!opts.model || p.model === opts.model) && (!opts.planeId || p.id === opts.planeId) && (!opts.only || opts.only.has(p.id)) && (!p.lock || !!opts.planeId);
   // aircraft held back as spares are never picked automatically (naming a tail explicitly overrides this)
   const idleBy = {}; for (const p of air.fleet) if (p.status === 'active' && !hasChain(p)) idleBy[p.model] = (idleBy[p.model] || 0) + 1;
   const reserved = (p) => !opts.planeId && !hasChain(p) && idleBy[p.model] <= (air.spareTarget?.[p.model] || 0);
@@ -163,7 +205,7 @@ export function removeRoundTrip(air, a, b, model = null) {
     const stops = [p.base, ...p.chain], legs = legsOf(air, p);
     for (let k = 0; k + 2 < stops.length; k++) {
       if (stops[k] === stops[k + 2] && ((stops[k] === a && stops[k + 1] === b) || (stops[k] === b && stops[k + 1] === a))) {
-        const w = todWeight(toLocal(legs[k].dep, ap(stops[k])), legs[k].blockH) + todWeight(toLocal(legs[k + 1].dep, ap(stops[k + 1])), legs[k].blockH) + (p.chain.length === 2 ? -0.5 : 0) + k * 0.001;
+        const w = todWeight(toLocal(legs[k].dep, ap(stops[k])), legs[k].blockH) + todWeight(toLocal(legs[k + 1].dep, ap(stops[k + 1])), legs[k].blockH) + (p.chain.length === 2 ? -0.5 : 0) + k * 0.001 + (p.lock ? 50 : 0); // a locked aircraft gives up a flight only when no other can
         if (!worst || w < worst.w) worst = { w, p, k };
       }
     }
@@ -216,8 +258,10 @@ export function alignToBanks(game, air, hubId, opts = {}) {
   for (let o = P.bankDepOffset; o <= P.bankDepOffset + window; o += 5) depOffs.push(o);
   const hl = (utc) => utc + tzOf(hub); // hub-local continuous time
   let moved = 0, off = 0;
-  const tails = air.fleet.filter((p) => hasChain(p) && (p.base === hubId || p.chain.includes(hubId)) && (p.days ?? 127) === 127)
-    .sort((x, y) => (x.dep0 ?? 0) - (y.dep0 ?? 0));
+  const touching = air.fleet.filter((p) => hasChain(p) && (p.base === hubId || p.chain.includes(hubId)) && (p.days ?? 127) === 127);
+  const locked = touching.filter((p) => p.lock).length;
+  // locked aircraft keep their times: only the others are moved into the waves
+  const tails = touching.filter((p) => !p.lock).sort((x, y) => (x.dep0 ?? 0) - (y.dep0 ?? 0));
   for (const p of tails) {
     const before = JSON.stringify([p.dep0, p.holds]);
     p.holds = p.chain.map(() => 0);
@@ -246,7 +290,7 @@ export function alignToBanks(game, air, hubId, opts = {}) {
     if (chainProblem(air, p)) { p.holds = p.chain.map(() => 0); if (chainProblem(air, p)) { const [d0] = JSON.parse(before); p.dep0 = d0; } off++; }
     if (JSON.stringify([p.dep0, p.holds]) !== before) moved++;
   }
-  return { moved, off };
+  return { moved, off, locked };
 }
 export function clearHolds(air, hubId = null) {
   let n = 0;

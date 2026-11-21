@@ -49,7 +49,7 @@ function tailView(game, air, p, t) {
   const st = tailStats(air, p);
   const cfg = p.cfg && typeof p.cfg === 'object' ? p.cfg : resolveCfg(m, air.cfg[p.model] || 'std', yearOf(t), air.pol.premiumGen || 1);
   return {
-    id: p.id, reg: p.reg, model: p.model, age: Math.round(((t - p.builtT) / 12) * 10) / 10, own: p.own, status: p.status, hush: !!p.hush,
+    id: p.id, lock: !!p.lock, reg: p.reg, model: p.model, age: Math.round(((t - p.builtT) / 12) * 10) / 10, own: p.own, status: p.status, hush: !!p.hush,
     value: Math.round(aircraftValue(game, p, t)), book: Math.round(p.book || 0), lease: p.own === 'lease' ? { rent: Math.round(p.lease.rent), endT: p.lease.endT, slb: !!p.lease.slb } : null,
     checkT: p.checkT, checkCost: Math.round(heavyCheckCost(m, t)), retireAtCheck: !!p.retireAtCheck, returnAtEnd: !!p.returnAtEnd,
     base: p.base, dep0: p.dep0, depLocal: p.base && p.dep0 != null ? toLocal(p.dep0, ap(p.base)) : null, days: p.days ?? 127, chain: p.chain || [], holds: p.holds || [],

@@ -349,3 +349,39 @@ test('round-8 fixes: second drafts, hand-built tails, trunk fit, dividends, labo
   // a layout typed as text is refused or cleaned, never stored as NaN
   const c = checkCfg(ac(a.fleet[0].model), { Y: 'abc', F: null }, 1981); if (c.ok) finite(c.cfg, 'cfg.');
 });
+
+test('time zones are real, and a saved game keeps its local departure times when they change', async () => {
+  const { tzOf, tzLegacy, toLocal } = await import('../server/sim/sched.js');
+  const { upgradeGame } = await import('../server/sim/state.js');
+  const z = (id) => tzOf(ap(id)) / 60;
+  assert.deepEqual(['ATL', 'DTW', 'ORD', 'BNA', 'TYS', 'PNS', 'ELP', 'DEN', 'PHX', 'LAX', 'ANC', 'HNL', 'SJU'].map(z), [-5, -5, -6, -6, -5, -6, -7, -7, -7, -8, -9, -10, -4]);
+  assert.deepEqual(['YVR', 'YYC', 'YWG', 'YYZ', 'YHZ', 'YYT', 'LHR', 'MAD', 'DEL', 'PEK', 'NRT'].map(z), [-8, -7, -6, -5, -4, -3.5, 0, 1, 5.5, 8, 9]);
+  // a game saved under the old longitude zones: after the upgrade an Atlanta-based aircraft still leaves at the same local time
+  const g = mk({ eventMode: 'calm' });
+  const a = foundAirline(g, user(1), { name: 'Peach Air', code: 'PE', ctry: 'US', home: 'ATL', archetype: 'local', preset: fleetPresets('local')[0].id });
+  ok(applyAction(g, a, user(1), { type: 'draft', hub: 'ATL' }));
+  const tails = a.fleet.filter((p) => hasChain(p));
+  const wanted = tails.map((p) => toLocal(p.dep0, ap(p.base)));
+  for (const p of tails) p.dep0 = (((p.dep0 + (tzOf(ap(p.base)) - tzLegacy(ap(p.base)))) % 1440) + 1440) % 1440; // as the old build stored it
+  g.tzVer = 1; upgradeGame(g);
+  assert.deepEqual(tails.map((p) => toLocal(p.dep0, ap(p.base))), wanted);
+  assert.equal(g.tzVer, 2); const again = tails.map((p) => p.dep0); upgradeGame(g); assert.deepEqual(tails.map((p) => p.dep0), again, 'the upgrade runs once');
+});
+
+test('a locked aircraft keeps its times when the hub is aligned to its banks', () => {
+  const g = mk({ eventMode: 'calm' });
+  const a = foundAirline(g, user(1), { name: 'Lock Air', code: 'LK', ctry: 'US', home: 'DFW', archetype: 'trunk', preset: fleetPresets('trunk')[0].id });
+  ok(applyAction(g, a, user(1), { type: 'draft', hub: 'DFW' }));
+  ok(applyAction(g, a, user(1), { type: 'banks', ap: 'DFW', preset: 5 }));
+  const tails = a.fleet.filter((p) => hasChain(p)), keep = tails.slice(0, 3);
+  ok(applyAction(g, a, user(1), { type: 'tailLock', planeIds: keep.map((p) => p.id), on: true }));
+  assert.ok(buildView(g, user(1)).me.fleet.filter((p) => p.lock).length === 3);
+  const snap = (ps) => JSON.stringify(ps.map((p) => [p.dep0, p.holds, p.chain]));
+  const before = snap(keep), others = snap(tails.slice(3));
+  const r = ok(applyAction(g, a, user(1), { type: 'align', ap: 'DFW' }));
+  assert.equal(snap(keep), before, 'a locked aircraft was retimed'); assert.match(r.message, /3 locked aircraft left as they are/);
+  assert.notEqual(snap(tails.slice(3)), others, 'the unlocked aircraft were aligned');
+  // the automatic assign tool passes a locked aircraft by, but a named one can still be scheduled
+  for (const r0 of a.routes.slice(0, 6)) applyAction(g, a, user(1), { type: 'rtAdd', a: r0.a, b: r0.b, n: 1 }); assert.equal(snap(keep), before, 'the automatic assign tool changed a locked aircraft');
+  ok(applyAction(g, a, user(1), { type: 'tailLock', planeIds: keep.map((p) => p.id), on: false })); assert.ok(!a.fleet.some((p) => p.lock));
+});

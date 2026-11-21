@@ -334,13 +334,20 @@ function applyActionInner(game, air, user, a) {
       air.alignUndo = { ap: a.ap, t, tails: air.fleet.filter((p) => hasChain(p) && (p.base === a.ap || p.chain.includes(a.ap))).map((p) => ({ id: p.id, dep0: p.dep0, holds: (p.holds || []).slice() })) };
       const r = alignToBanks(game, air, a.ap, { perSlot: a.perSlot, window: a.window });
       const res = afterSchedule(game, air, true); log(`Aligned timetables to banks at ${a.ap}.`);
-      return done(`${r.moved} aircraft retimed to the banks at ${a.ap}${r.off ? `; ${r.off} flights could not be fitted into a bank` : ''}.`, { warnings: res.warnings });
+      return done(`${r.moved} aircraft retimed to the banks at ${a.ap}${r.off ? `; ${r.off} flights could not be fitted into a bank` : ''}${r.locked ? `; ${r.locked} locked aircraft left as ${r.locked === 1 ? 'it is' : 'they are'}` : ''}.`, { warnings: res.warnings });
     }
     case 'alignUndo': {
       const u = air.alignUndo; if (!u) return fail('Nothing to undo.');
       let n = 0; for (const x of u.tails) { const p = air.fleet.find((q) => q.id === x.id); if (p && hasChain(p) && p.chain.length === x.holds.length) { p.dep0 = x.dep0; p.holds = x.holds; n++; } }
       air.alignUndo = null; afterSchedule(game, air);
       return done(`Restored the previous timetable of ${n} aircraft at ${u.ap}.`);
+    }
+    case 'tailLock': { // a locked aircraft keeps its timetable: bank alignment and the automatic assign tools pass it by (editing it by hand still works)
+      const ids = new Set(Array.isArray(a.planeIds) ? a.planeIds.map(String) : a.planeId ? [String(a.planeId)] : []);
+      const list = air.fleet.filter((p) => ids.has(p.id)); if (!list.length) return fail('Pick an aircraft.');
+      const on = a.on !== false && a.on !== 0;
+      for (const p of list) { if (on) p.lock = true; else delete p.lock; }
+      return done(list.length === 1 ? `${list[0].reg} ${on ? 'locked: bank alignment and automatic tools will not change its timetable' : 'unlocked'}.` : `${list.length} aircraft ${on ? 'locked' : 'unlocked'}.`);
     }
     case 'clearHolds': { const n = clearHolds(air, a.ap || null); afterSchedule(game, air); return done(`Holds cleared on ${n} aircraft.`); }
     case 'gates': {

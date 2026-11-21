@@ -134,3 +134,10 @@
 /* tooltips */
 .rc-flag { cursor: help; }
 .rc-sec .info-dot, .chart-head .info-dot { align-self: center; }
+
+/* phone widths: a long effect value wraps under its label instead of pushing the page sideways */
+@media (max-width: 720px) {
+  .rc-fx .row.nowrap { flex-wrap: wrap; row-gap: 2px; max-width: 100%; }
+  .rc-fx .row.nowrap > * { min-width: 0; max-width: 100%; }
+  .rc-fx .v { white-space: normal; overflow-wrap: anywhere; text-align: right; }
+}

@@ -461,7 +461,7 @@ Tools
   and corridors such as Calgary–Edmonton to 40–100% of their real size (they were at 1–15%).
 - `game.rev` changes whenever the game does; clients and caches key on it.
 - Six starting fleets per airline type for a 1981 start (four for later starts). Trunks keep about fifteen aircraft: three extra elderly ones were tried and made every trunk start worse.
-- Tests: 15 (`npm test`), including fare-ladder invariants and draft preview/undo; `npm run
+- Tests: 17 (`npm test`), including fare-ladder invariants and draft preview/undo; `npm run
   campaign` asserts a 51-year, six-airline run.
 
 Still open: demand still exceeds seats for a small trunk at a mega-hub at reference fares (by
@@ -531,9 +531,20 @@ typed mid-chain; Schedule scrolls sideways on a phone.
   margin, local 8.6%, startup 11.8% in a four-airline world at the time of writing).
 - The server keeps running if the shared spelling file cannot be loaded.
 
-Not done from review #8: real time zones for the eastern edge of Eastern time (it would shift
-every existing timetable there by an hour); the tail editor dropping a base code typed mid-chain;
-the 2005 local start; July above June; sideways scroll on two phone screens.
+Done after the last review round:
+- **Real time zones** (`tzOf` in sched.js): US states and Canadian provinces by their real zones,
+  split states by where the line runs, other countries by their civil time; standard time, no
+  daylight saving. 141 airports changed (Atlanta and Detroit are on Eastern time, Newfoundland is
+  half an hour ahead). A saved game is adjusted once (`tzVer`) so every aircraft keeps the local
+  departure time at its base that its timetable was built with.
+- **Aircraft lock** (`tailLock`): a padlock on each Schedule row, and Lock all / Unlock all at a
+  station. A locked aircraft keeps its times when the hub is aligned to its banks, and the
+  automatic assign tools do not add flights to it; editing it by hand still works.
+- **Tail editor:** the add-stop box keeps focus, so a whole day can be typed stop after stop
+  (including the base mid-chain); an entry that cannot be added says why.
+- **Phone widths:** no screen scrolls sideways at 375 px (Schedule and Commercial › Product did).
+
+Not done from review #8: the 2005 local start; July above June.
 
 ## 16. Deliberately not included
 Crew rostering, freighters, catering/handling contracts, individual hiring, AI airlines, mergers,

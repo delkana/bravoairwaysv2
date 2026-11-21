@@ -10,7 +10,7 @@ import { routeLegal, aircraftFits, slotControlled, needsRights } from './rules.j
 import { isConstrained, gatePool, gatesHeldByOthers, slotPool, slotsHeld, syncRoutes } from './ops.js';
 import { simAll } from './advisor.js';
 import { WEEKS } from './demand.js';
-import { addRoundTrip, removeRoundTrip, hasChain, pairFlights, pairKey, defaultBanks, alignToBanks } from './sched.js';
+import { addRoundTrip, removeRoundTrip, hasChain, pairFlights, pairKey, defaultBanks, alignToBanks, tzOf, tzLegacy } from './sched.js';
 import { ARCH_POLICY } from './policy.js';
 import { windowOf } from './labor.js';
 
@@ -32,7 +32,7 @@ export function newGame(opts, host) {
   const game = {
     v: SCHEMA, id: opts.id, name: String(opts.name || 'Bravo Airways').slice(0, 40), code: opts.code, host: host.id, createdAt: Date.now(),
     settings: s, phase: 'lobby', t: t0, t0, tEnd: tOf(s.endYear, 11), seed, seq: 0, paused: false, nextTickAt: null, over: false,
-    airlines: [], roi: {}, poolHW: {}, worldSig: WORLD_SIG,
+    airlines: [], roi: {}, poolHW: {}, worldSig: WORLD_SIG, tzVer: 2,
     world: { fuelNoise: 1, fuel: fuelBase(t0), cycle: 1, hUS: P.hUS(1), hCA: P.hCA(1), capUS: P.capScale(1), capCA: P.capScale(1), nUS: 1, nCA: 1, dump: {} },
     market: { used: [] }, docket: { lots: [], results: [] }, eas: { contracts: {} }, trades: [],
     news: [], chat: [], decades: [], industry: [], rightsIssued: {},
@@ -374,6 +374,14 @@ export function hubMetros(game) {
  */
 /** fill in fields added after a game was created (cheap, idempotent) */
 export function upgradeGame(game) {
+  // real time zones (was: longitude): every aircraft keeps the local departure time at its base that its timetable was built with
+  if ((game.tzVer || 1) < 2) {
+    for (const a of game.airlines) {
+      for (const p of a.fleet) { const b = p.base && ap(p.base); if (!b || p.dep0 == null) continue; const shift = tzOf(b) - tzLegacy(b); if (shift) p.dep0 = (((p.dep0 - shift) % 1440) + 1440) % 1440; }
+      a.alignUndo = null; a.draftUndo = null;
+    }
+    game.tzVer = 2; game._book = null; game._markets = null;
+  }
   for (const a of game.airlines) {
     if (!a.icao || !a.callsign) { try { const id = airlineIdent(game, a.name, a.code, a.icao, a.callsign, a); a.icao = a.icao || id.icao; a.callsign = a.callsign || id.callsign; } catch { a.icao = a.icao || a.code + 'A'; a.callsign = a.callsign || a.name.toUpperCase(); } }
     if (a.pol?.deputies && !('renew' in a.pol.deputies)) a.pol.deputies.renew = null;
