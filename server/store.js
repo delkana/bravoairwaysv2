@@ -24,7 +24,7 @@ const fileOf = (k) => path.join(DATA_DIR, k.replace(/[^a-zA-Z0-9_.-]/g, '_') + '
 export async function put(key, obj) {
   const buf = await gzip(Buffer.from(JSON.stringify(obj)));
   if (pool) await pool.query('INSERT INTO ba2_kv (k, v, updated) VALUES ($1, $2, now()) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v, updated = now()', [key, buf]);
-  else { const f = fileOf(key), tmp = f + '.tmp'; await fs.promises.writeFile(tmp, buf); await fs.promises.rename(tmp, f); }
+  else { const f = fileOf(key), tmp = `${f}.${process.pid}.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.tmp`; await fs.promises.writeFile(tmp, buf); try { await fs.promises.rename(tmp, f); } catch (e) { await fs.promises.unlink(tmp).catch(() => {}); throw e; } }
 }
 export async function get(key) {
   let buf = null;

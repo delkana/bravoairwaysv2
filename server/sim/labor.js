@@ -12,7 +12,9 @@ export function unionAsk(game, air, key) {
   const g = air.labor[key];
   const rev = trailing(air, 12, 'rev'), net = trailing(air, 12, 'net');
   const margin = rev.sum > 0 ? net.sum / rev.sum : 0;
-  return clamp(0.02 + 0.6 * margin + 0.5 * (1 - g.wage), -0.1, 0.15);
+  // pay above the industry norm tempers the ask but does not turn it into a gift: a union offers concessions only to an airline that is losing money
+  const base = 0.02 + 0.6 * margin + (g.wage < 1 ? 0.5 : 0.22) * (1 - g.wage);
+  return clamp(margin > -0.03 ? Math.max(0.005, base) : base, -0.1, 0.15);
 }
 
 /**
@@ -24,10 +26,12 @@ export function requiredRaise(game, air, key, terms = {}) {
   const ask = unionAsk(game, air, key);
   let need = ask >= 0 ? ask * 0.5 : ask * 0.8; // the union's bottom line sits below its opening ask
   need += ((clamp(terms.term || 48, 36, 72) - 48) / 12) * 0.004;       // longer contracts cost a little more
-  need -= clamp(terms.ps || 0, 0, 0.2) * 0.15;                          // profit sharing buys wage restraint
+  need -= clamp(terms.ps || 0, 0, 0.2) * 0.9;                          // profit sharing buys wage restraint
   if (terms.scope && key === 'pilots' && g.scope < P.scopeLevels.length - 1) need += 0.03;
-  if (terms.prod && (g.prodSteps || 0) < P.maxProdSteps) need += 0.03;
-  need += clamp((50 - g.morale) / 50, 0, 1) * 0.02;                     // an angry workforce is harder to settle with
+  if (terms.prod && (g.prodSteps || 0) < P.maxProdSteps) need += 0.045;
+  let base = (ask >= 0 ? ask * 0.5 : ask * 0.8) + clamp((50 - g.morale) / 50, 0, 1) * 0.02 + (g.mood || 0); // morale and this round's committee (unknown to management) move the bottom line…
+  if (ask > 0) base = Math.min(base, ask);                              // …but a union never turns down its own opening figure on a plain deal
+  need += base - (ask >= 0 ? ask * 0.5 : ask * 0.8);
   return { ask, need };
 }
 
@@ -36,13 +40,18 @@ export function proposeLabor(game, air, key, offer, who = 'default') {
   const g = air.labor[key], t = game.t;
   if (!g.union) return { ok: false, error: 'This group has no union contract; pay follows your wage policy.' };
   if (t < g.endT && !g.open) return { ok: false, error: `The contract runs to ${fmtT(g.endT)}.` };
-  const terms = { term: clamp(Math.round(offer.term || 48), 36, 72), ps: clamp(Number(offer.ps) || 0, 0, 0.2), scope: !!offer.scope, prod: !!offer.prod };
+
+  const terms = { term: clamp(Math.round(Number(offer.term)) || 48, 36, 72), ps: clamp(Number(offer.ps) || 0, 0, 0.2), scope: !!offer.scope, prod: !!offer.prod };
   const raise = clamp(Number(offer.raise) || 0, -0.15, 0.25);
   const { ask, need } = requiredRaise(game, air, key, terms);
+  // a second offer in the same month has to be a real improvement: the union does not sit through a string of half-point probes
+  if (who !== 'default' && g.hold && g.offerT === t && raise < (g.lastOffer ?? -1) + 0.005 - 1e-9) return { ok: false, error: `${GROUPS[key]} have already turned down ${((g.lastOffer || 0) * 100).toFixed(1)}% this month. Come back with at least half a point more, or wait for next month's round.` };
   if (raise < need - 1e-9) {
-    g.hold = true; g.holdWage = g.holdWage || g.wage; g.lastOffer = raise; g.morale = clamp(g.morale - 3, 0, 100);
+    const gap = need - raise, again = g.offerT === t; g.offerT = t;
+    g.hold = true; g.holdWage = g.holdWage || g.wage; g.rejects = again ? (g.rejects || 0) + 1 : 0; g.lastOffer = raise; g.morale = clamp(g.morale - 3 - 2 * g.rejects, 0, 100); // each further rejection in the same month stings more
+    g.mood = (g.mood || 0) + 0.002;                                      // every rejected offer hardens the committee a little: probing for the bottom line is not free
     air.log.push({ t, who, text: `${GROUPS[key]} rejected an offer of ${(raise * 100).toFixed(1)}%.` });
-    return { ok: true, signed: false, message: `${GROUPS[key]} rejected ${(raise * 100).toFixed(1)}%. Their negotiators hint that about ${(need * 100).toFixed(1)}% would settle it on these terms. Talks continue: wages are frozen, morale is slipping, and the strike clock is running.` };
+    return { ok: true, signed: false, message: `${GROUPS[key]} rejected ${(raise * 100).toFixed(1)}%. ${gap > 0.03 ? 'Their negotiators call it an insult: the two sides are far apart' : gap > 0.012 ? 'Their negotiators say the two sides are still some way apart' : 'Their negotiators say a deal is close'} on these terms. Talks continue: wages are frozen, morale is slipping, and the strike clock is running.` };
   }
   air.decisions = air.decisions.filter((d) => !(d.kind === 'labor' && d.group === key));
   if (g.holdWage) { // signing after a hold: half the erosion is restored and half the saving is paid back
@@ -56,13 +65,14 @@ export function proposeLabor(game, air, key, offer, who = 'default') {
   g.ps = terms.ps;
   air.pol.profitShare = Math.max(air.labor.pilots.ps || 0, air.labor.staff.ps || 0);
   g.endT = t + terms.term; g.open = 0; g.cooling = 0; g.hold = false;
+  if (air.strike?.group === key) { air.strike = null; game.news.push({ t, kind: 'airline', title: `Strike at ${air.name} ends`, text: `${GROUPS[key]} return to work under a new contract.` }); }
   air.log.push({ t, who, text: `${GROUPS[key]} contract signed: ${(raise * 100).toFixed(1)}% for ${terms.term} months (wage index ${g.wage.toFixed(2)}).` });
   return { ok: true, signed: true, message: `${GROUPS[key]} signed: ${(raise * 100).toFixed(1)}% over ${terms.term} months.` };
 }
 
 export function moraleTarget(air, g, info, t) {
   const norm = g.union ? P.normUnion : P.normNonUnion;
-  let target = P.moraleBase + P.moraleWage * (g.wage - norm) + (g.ps || 0) * 50 + (g.meetBonus || 0);
+  let target = P.moraleBase + P.moraleWage * (g.wage - norm) + (g.ps || 0) * 80 + (g.meetBonus || 0);
   if (info.growthYoY > 0.05) target += 4; else if (info.growthYoY < -0.05) target -= 8;
   if (air.bankrupt && t < air.bankrupt.sinceT + 36) target -= 10;
   if (info.strain > 0) target -= Math.min(10, info.strain * 30);
@@ -94,12 +104,14 @@ export function laborTick(game, air, t, info, alerts) {
     g.open = (g.open || 0) + 1;
     const dec = air.decisions.find((d) => d.kind === 'labor' && d.group === key);
     if (g.open === 1 && !dec) {
+      g.mood = (rngNext(game) - 0.5) * 0.03;
       air.decisions.push({ id: `labor-${key}-${t}`, kind: 'labor', group: key, title: `${GROUPS[key]} contract is amendable`, deadlineT: t + W });
-      alerts.push({ kind: 'people', pri: 2, text: `${GROUPS[key]} contract is open. Make an offer within ${W} months, or your negotiators will settle at the union's bottom line.` });
+      alerts.push({ kind: 'people', pri: 2, text: `${GROUPS[key]} contract is open. Make an offer within ${W} months, or your negotiators will settle about 2.5 points above the union's bottom line.` });
     } else if (dec && t >= dec.deadlineT && !g.hold) {
       const { need } = requiredRaise(game, air, key, { term: 48, ps: g.ps || 0 });
-      proposeLabor(game, air, key, { raise: need, term: 48, ps: g.ps || 0 }, 'default');
-      alerts.push({ kind: 'people', text: `${GROUPS[key]}: your negotiators settled at ${(need * 100).toFixed(1)}% for 4 years.` });
+      const give = need + 0.025;                                          // unattended negotiators settle well above the bottom line: bargaining yourself is worth it
+      proposeLabor(game, air, key, { raise: give, term: 48, ps: g.ps || 0 }, 'default');
+      alerts.push({ kind: 'people', text: `${GROUPS[key]}: your negotiators settled at ${(give * 100).toFixed(1)}% for 4 years.` });
       continue;
     }
     if (g.hold && g.open >= Math.max(6, W) && !air.strike) {

@@ -51,9 +51,14 @@ function dcaPerimeter(t) {
 }
 
 /** Route-level legality independent of aircraft. Returns { ok, reason, rightsAt: airportId|null } */
+/** airports that had no airline service when the game begins: the year scheduled flights start */
+export const OPENED = { RSW: 1983, KIX: 1994, SFB: 1996, BLV: 1998, XNA: 1998, PVG: 1999, ICN: 2001, AZA: 2007, PGD: 2007, ECP: 2010 };
+export const airportOpen = (a, t) => !(OPENED[a?.id] > yearOf(t));
+
 export function routeLegal(ctry, aId, bId, t) {
   const a = ap(aId), b = ap(bId);
   if (!a || !b || a === b) return { ok: false, reason: 'Invalid airports.' };
+  for (const x of [a, b]) if (!airportOpen(x, t)) return { ok: false, reason: `${x.name} (${x.id}) does not open to airlines until ${OPENED[x.id]}.` };
   if (a.metroIdx === b.metroIdx) return { ok: false, reason: 'Both airports serve the same metro area.' };
   const fa = isForeign(a), fb = isForeign(b);
   if (fa && fb) return { ok: false, reason: 'Routes between two foreign airports are not permitted (no fifth-freedom rights).' };

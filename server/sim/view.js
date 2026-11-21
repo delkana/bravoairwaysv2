@@ -12,16 +12,17 @@ import { windowOf, unionAsk, requiredRaise, GROUPS } from './labor.js';
 import { serviceScore, IFE, LIMITS, TECH_TURN, hasLounge, loungeFit } from './policy.js';
 import { slotControlled, needsRights, allianceList, fareBounds } from './rules.js';
 import { cardOffers } from './actions.js';
-import { fleetPresets } from './state.js';
+import { fleetPresets, trunkFit, caTrunkScale } from './state.js';
 import { rightsSupply } from './docket.js';
 
 export function staticData() {
   return {
-    airports: W.airports.map((a) => ({ id: a.id, name: a.name, city: a.city, sub: a.sub, ctry: a.ctry, region: a.region, lat: a.lat, lon: a.lon, metro: a.metro, od: a.od, leis: a.leis, biz: a.biz, season: a.season, cost: a.cost, rwy: a.rwy, gates: a.gates, eas: a.eas, slot: a.slot, hub: a.hub, tz: tzOf(a), con: isConstrained(a) })),
+    airports: W.airports.map((a) => ({ id: a.id, tf: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).fit : undefined, ts: a.ctry === 'CA' ? Math.round(caTrunkScale(a) * 1000) / 1000 : undefined, tfWhy: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).why || undefined : undefined, icao: a.icao || null, name: a.name, city: a.city, sub: a.sub, ctry: a.ctry, region: a.region, lat: a.lat, lon: a.lon, metro: a.metro, od: a.od, leis: a.leis, biz: a.biz, season: a.season, cost: a.cost, rwy: a.rwy, gates: a.gates, eas: a.eas, slot: a.slot, hub: a.hub, tz: tzOf(a), con: isConstrained(a) })),
     aircraft: W.aircraft, regional: W.regional, regionalClasses: REGIONAL_CLASSES,
     alliances: allianceList().map((x) => ({ id: x.id, name: x.name, year: x.year, hubs: x.hubs, note: x.note })),
     archetypes: P.archetypes, limits: LIMITS, ife: IFE, premiumGens: P.premiumGens, scope: P.scopeLevels, techTurn: TECH_TURN,
-    params: { mct: P.mct, maxWait: P.maxWait, bankDepOffset: P.bankDepOffset, gateRent: P.gateRent, hub: P.hub, focus: P.focus, station: P.station, regionalStage: P.regionalStage, loungeSeat: P.loungeSeat, fareBeta: P.fareBeta, freqBeta: P.freqBeta, connPenalty: P.connPenalty, rm: P.rm, familyFixed: P.familyFixed, allianceDues: P.allianceDues, decadePts: P.decadePts, window: P.window, heavyCheckPct: P.heavyCheckPct, hushkitPct: P.hushkitPct, reconfigPct: P.reconfigPct },
+    params: { flagScaleCA: 0.75, mct: P.mct, maxWait: P.maxWait, bankDepOffset: P.bankDepOffset, gateRent: P.gateRent, hub: P.hub, focus: P.focus, station: P.station, regionalStage: P.regionalStage, loungeSeat: P.loungeSeat, fareBeta: P.fareBeta, freqBeta: P.freqBeta, connPenalty: P.connPenalty, rm: P.rm, familyFixed: P.familyFixed, allianceDues: P.allianceDues, decadePts: P.decadePts, window: P.window, heavyCheckPct: P.heavyCheckPct, hushkitPct: P.hushkitPct, reconfigPct: P.reconfigPct, depositPct: P.depositPct, volumeDisc: P.volumeDisc, launchDiscount: P.launchDiscount, dealerHaircut: P.dealerHaircut, saleLeaseback: P.saleLeaseback,
+      leaseDepositMonths: P.leaseDepositMonths, leaseEarlyMonths: P.leaseEarlyMonths, cockpitBase: P.cockpitBase, cockpitPerSeat: P.cockpitPerSeat, cockpit3: P.cockpit3, cabinPerHr: P.cabinPerHr, maintPerHr: P.maintPerHr, productivity: P.productivity, refiPct: P.refiPct, maxIssuePct: P.maxIssuePct, issueDiscount: P.issueDiscount },
     history: { fuel: HIST.FUEL, cpi: HIST.CPI, baseRate: HIST.BASE_RATE, regulation: HIST.REGULATION, openSkies: HIST.OPEN_SKIES, openSkiesCA: HIST.OPEN_SKIES_CA },
   };
 }
@@ -29,12 +30,13 @@ export function staticData() {
 const publicAirline = (game, a) => {
   const last = a.fin.m.at(-1);
   return {
-    id: a.id, name: a.name, code: a.code, color: a.color, ctry: a.ctry, home: a.home, archetype: a.archetype, dead: !!a.dead, away: !!a.away,
+    id: a.id, name: a.name, code: a.code, icao: a.icao || null, callsign: a.callsign || null, color: a.color, ctry: a.ctry, home: a.home, archetype: a.archetype, dead: !!a.dead, away: !!a.away,
     idx: Math.round(a.score.idx * 10) / 10, pts: a.score.pts, idxHist: a.score.hist.filter((_, i, h) => i % 3 === (h.length - 1) % 3),
     fleet: a.fleet.length, routes: a.routes.length, pax: last?.pax || 0, rev: last?.rev || 0, net: last?.net || 0, lf: last?.lf || 0, yield: last?.yield || 0, casm: last?.casm || 0, rasm: last?.rasm || 0,
     rep: Math.round(a.rep), ontime: a.ontime, alliance: a.alliance, equity: Math.round(a.equity || 0), credit: a.credit?.grade,
     hubs: Object.entries(a.stations).filter(([, s]) => s.type !== 'station').map(([id, s]) => ({ id, type: s.type })),
-    members: a.members.map((m) => ({ name: m.name, role: m.role })), ready: !!a.ready,
+    members: a.members.map((m) => ({ name: m.name, role: m.role, user: game._viewHost ? m.user : undefined })), ready: !!a.ready,
+    milestones: (a.milestones || []).slice(-40), trophies: a.trophies || [], foundedT: a.foundedT,
     net12: a.fin.m.slice(-12).reduce((s, r) => s + r.net, 0), rev12: a.fin.m.slice(-12).reduce((s, r) => s + r.rev, 0),
     map: a.routes.map((r) => [r.a, r.b, Math.round(r.stat?.freq || 0)]),
     fleetBy: Object.entries(a.fleet.reduce((m, p) => { m[p.model] = (m[p.model] || 0) + 1; return m; }, {})),
@@ -60,9 +62,10 @@ export function buildView(game, user) {
   const me = game.airlines.find((a) => !a.dead && a.members.some((m) => m.user === user.id));
   const ev = eventsAt(game, t);
   const W_ = windowOf(game);
+  game._viewHost = game.host === user.id;
   const out = {
-    game: { id: game.id, name: game.name, code: game.code, phase: game.phase, t, date: fmtT(t), t0: game.t0, tEnd: game.tEnd, year: y, settings: { ...game.settings, discord: game.settings.discord ? 'set' : null },
-      paused: game.paused, nextTickAt: game.nextTickAt, over: game.over, isHost: game.host === user.id, window: W_, docketNext: game.docket.nextT, lastTurnMs: game.lastTurnMs },
+    game: { id: game.id, rev: game.rev || 0, name: game.name, code: game.code, phase: game.phase, t, date: fmtT(t), t0: game.t0, tEnd: game.tEnd, year: y, settings: { ...game.settings, discord: game.settings.discord ? 'set' : null },
+      paused: game.paused, started: !!game.started || game.phase !== 'lobby', nextTickAt: game.nextTickAt, over: game.over, isHost: game.host === user.id, window: W_, docketNext: game.docket.nextT, lastTurnMs: game.lastTurnMs },
     world: { fuel: game.world.fuel, baseRate: baseRate(t), cpi: cpi(t), cycle: game.world.cycle, hUS: game.world.hUS, hCA: game.world.hCA, shareUS: game.world.shareUS || 0, shareCA: game.world.shareCA || 0,
       rm: rmAt(t), refFare1000: refFare(1000, t), events: game.schedule.filter((e) => t >= e.start && t < e.start + e.months && e.kind !== 'info').map((e) => ({ title: e.title, kind: e.kind, left: e.start + e.months - t })),
       caps: [...ev.caps.entries()] },
@@ -84,8 +87,16 @@ export function buildView(game, user) {
   if (!me) return out;
   me.lastSeen = Date.now();
   const ops = computeOps(game, me, ev, t, { noLimits: true });
+  const lim = computeOps(game, me, ev, t);
+  const coverable = (n) => { if (!n.ap || !/gates at its peak/.test(n.text)) return false; const a = ap(n.ap); const free = gatePool(game, a) - game.airlines.reduce((s2, o) => s2 + (o.dead ? 0 : o.stations[n.ap]?.gates || 0), 0); return (ops.gatesNeed[n.ap] || 0) - (me.stations[n.ap]?.gates || 0) <= free; };
+  lim.notes = lim.notes.filter((n) => !coverable(n));
+  const alerts = lim.notes.map((n) => ({ text: n.text, go: n.ap ? (/slot|rights/.test(n.text) ? ['industry', 'docket'] : ['schedule', n.ap]) : /timetable|cannot be flown/.test(n.text) ? ['network'] : /out of service/.test(n.text) ? ['fleet'] : null }));
+  for (const p of me.fleet) if (p.checkT <= t && p.status === 'active' && !p.retireAtCheck && (p.chain || []).length && !(ops.spares[p.model] > 0)) alerts.push({ text: `${p.reg} (${ac(p.model).name}) goes into heavy check when this month runs and no spare ${ac(p.model).name} is free: its flights will be cancelled for the month unless you free up a spare or move its timetable to another aircraft.`, go: ['fleet', 'aircraft', p.id] });
   const last = me.fin.m.at(-1);
-  out.trades = game.trades.filter((x) => x.from === me.id || x.to === me.id || (x.status === 'review' && game.host === user.id)).slice(-30).map((x) => ({ ...x, fromName: game.airlines.find((a) => a.id === x.from)?.name, toName: game.airlines.find((a) => a.id === x.to)?.name }));
+  const describe = (airId, side) => { const o = game.airlines.find((a) => a.id === airId); return { planes: (side.planes || []).map((id) => { const p = o?.fleet.find((q) => q.id === id); return p ? { id, reg: p.reg, model: p.model, age: Math.round((t - p.builtT) / 12) } : { id }; }), routes: (side.routes || []).map((id) => { const r = o?.routes.find((q) => q.id === id); return r ? { id, a: r.a, b: r.b } : { id }; }) }; };
+  out.trades = game.trades.filter((x) => x.from === me.id || x.to === me.id || (x.status === 'review' && game.host === user.id)).slice(-30).map((x) => ({ ...x, fromName: game.airlines.find((a) => a.id === x.from)?.name, toName: game.airlines.find((a) => a.id === x.to)?.name, giveInfo: describe(x.from, x.give), getInfo: describe(x.to, x.get) }));
+  // what each rival could put into a deal (owned aircraft, routes, scarce holdings): public, as in real life
+  out.tradables = Object.fromEntries(game.airlines.filter((a) => !a.dead && a.id !== me.id).map((a) => [a.id, { planes: a.fleet.filter((p) => p.own === 'own').map((p) => ({ id: p.id, reg: p.reg, model: p.model, age: Math.round((t - p.builtT) / 12), value: Math.round(aircraftValue(game, p, t)) })), routes: a.routes.map((r) => ({ id: r.id, a: r.a, b: r.b, freq: Math.round(r.stat?.freq || 0) })), slots: a.slots, rights: a.ctry === me.ctry ? a.rights : {}, gates: Object.fromEntries(Object.entries(a.stations).filter(([, st]) => st.gates > 0).map(([id, st]) => [id, st.gates])) }]));
   const stations = {};
   for (const [id, st] of Object.entries(me.stations)) {
     const a = ap(id), con = isConstrained(a);
@@ -96,23 +107,23 @@ export function buildView(game, user) {
   const labor = {};
   for (const k of ['pilots', 'staff']) {
     const g = me.labor[k]; const rr = g.union ? requiredRaise(game, me, k, { term: 48, ps: g.ps || 0 }) : null;
-    labor[k] = { ...g, label: GROUPS[k], ask: g.union ? unionAsk(game, me, k) : null, open: g.open > 0 || (g.union && t >= g.endT), hint: rr ? rr.need : null };
+    labor[k] = { ...g, mood: undefined, label: GROUPS[k], ask: g.union ? unionAsk(game, me, k) : null, open: g.open > 0 || (g.union && t >= g.endT), openMonths: g.open || 0 };
   }
   out.me = {
-    id: me.id, name: me.name, code: me.code, color: me.color, ctry: me.ctry, home: me.home, archetype: me.archetype, preset: me.preset, foundedT: me.foundedT, invite: me.invite,
+    id: me.id, divPaid: Math.round(me.divPaid || 0), divKeep: (() => { const l = me.fin.m.slice(-12); return Math.round(Math.max(5e6 * cpi(t), (l.reduce((s, m) => s + (m.rev - m.net), 0) / Math.max(1, l.length)) * 4)); })(), name: me.name, code: me.code, icao: me.icao || null, callsign: me.callsign || null, color: me.color, ctry: me.ctry, home: me.home, archetype: me.archetype, preset: me.preset, foundedT: me.foundedT, invite: me.invite,
     role: me.members.find((m) => m.user === user.id)?.role, members: me.members,
     cash: Math.round(me.cash), revolver: me.revolver, loans: me.loans.map((l) => ({ ...l, principal: Math.round(l.principal), pay: Math.round(l.pay) })), debt: Math.round(totalDebt(me)), deposits: Math.round(me.deposits || 0),
     shares: me.shares, equity: Math.round(me.equity || me.stake0), mark: Math.round(markEquity(game, me)), price: me.price, credit: me.credit, issuedThisYear: me.issuedThisYear || 0,
     score: { idx: me.score.idx, pts: me.score.pts, hist: me.score.hist }, stake0: me.stake0,
     pol: me.pol, cfg: me.cfg, service: serviceScore(me), hasLounge: hasLounge(me),
     fleet: me.fleet.map((p) => tailView(game, me, p, t)), orders: me.orders, standing: me.standing,
-    routes: me.routes.map((r) => ({ id: r.id, a: r.a, b: r.b, d: Math.round(r.d || 0), reg: r.reg || [], pL: r.pL, pB: r.pB, auto: r.auto, lfRule: r.lfRule !== false, openT: r.openT, stat: r.stat, hist: r.hist, rightsAt: r.rightsAt || null, bounds: fareBounds(me.ctry, r.a, r.b, t) })),
+    routes: me.routes.map((r) => ({ id: r.id, subsidy: (() => { const c = game.eas.contracts[r.a]?.holder === me.id ? game.eas.contracts[r.a] : game.eas.contracts[r.b]?.holder === me.id ? game.eas.contracts[r.b] : null; return c && t >= c.startT && t < c.endT ? Math.round(c.subsidy) : 0; })(), a: r.a, b: r.b, d: Math.round(r.d || 0), reg: r.reg || [], pL: r.pL, pB: r.pB, auto: r.auto, lfRule: r.lfRule !== false, openT: r.openT, stat: r.stat, hist: r.hist, rightsAt: r.rightsAt || null, bounds: fareBounds(me.ctry, r.a, r.b, t) })),
     stations, slots: me.slots, rights: me.rights, founding: me.founding && (game.phase === 'lobby' || t <= me.founding.untilT) ? me.founding : null,
     labor, rep: me.rep, ontime: me.ontime, completion: me.completion, util: ops.util, spares: ops.spares, nTails: ops.nTails,
-    ffp: me.ffp, card: me.card, cardOffers: cardOffers(game, me), alliance: me.alliance, allianceLock: me.allianceLock || null, codeshares: me.codeshares, csOut: me.csOut || [],
+    ffp: me.ffp, card: me.card, cardOffers: cardOffers(game, me), alliance: me.alliance, allianceLock: me.allianceLock || null, codeshares: me.codeshares, csOut: me.csOut || [], csIn: game.airlines.filter((a) => !a.dead && (a.csOut || []).includes(me.id)).map((a) => a.id),
     fin: me.fin.m.slice(-120), finLen: me.fin.m.length, lossCarry: Math.round(me.fin.lossCarry || 0),
     inbox: me.inbox.slice(-120), log: me.log.slice(-80), decisions: me.decisions, strike: me.strike, bankrupt: me.bankrupt, insolvent: me.insolvent || 0, growth: me.growth, away: !!me.away, holiday: !!me.holiday, ready: !!me.ready,
-    notes: ops.notes.map((n) => n.text), regionalAdds: me.regionalAdds || 0, groundedType: me.groundedType || null,
+    notes: lim.notes.map((n) => n.text), alerts, spareTarget: me.spareTarget || {}, webhook: me.webhook ? 'set' : null, alignUndo: me.alignUndo ? { ap: me.alignUndo.ap, t: me.alignUndo.t } : null, draftUndo: me.draftUndo ? { hub: me.draftUndo.hub, n: me.draftUndo.n } : null, regionalAdds: me.regionalAdds || 0, groundedType: me.groundedType || null,
     connWeek: Math.round([...ops.conn.values()].reduce((s, m) => s + [...m.values()].reduce((x, e) => x + e.raw, 0), 0) * 7), depsWeek: Math.round(Object.values(ops.deps.raw).reduce((s, x) => s + x, 0) * 7),
   };
   return out;

@@ -3,7 +3,7 @@
 import { W, ap, cpi, refFare, marketDemand, metroGrowth, regionalType, blockHours, HIST, KG_PER_GAL } from './world.js';
 import { P } from './params.js';
 import { clamp, rngRange, rngNext, yearOf, fmtT, money, tOf } from './util.js';
-import { slotControlled, needsRights, isForeign, allianceList } from './rules.js';
+import { slotControlled, needsRights, isForeign, allianceList, airportOpen } from './rules.js';
 import { slotPool, slotsHeld, rightsHeld } from './ops.js';
 import { nid } from './market.js';
 
@@ -25,12 +25,13 @@ export function rightAppraisal(a, t, homeLat = 40, homeLon = -95) {
 }
 
 /** how many daily flights' worth of rights exist for a flag at a foreign airport at t */
-export function rightsSupply(game, a, ctry, t) {
+export function rightsSupply(game, a, ctry, t, raw = false) {
   let pax = 0; const mi = a.metroIdx;
   for (const m of W.metros) { if (m.ctry !== ctry) continue; const [b, l] = marketDemand(mi, m.idx, t); pax += (b + l) * 12; }
   const share = a.od / W.metros[mi].od;
   const h = ctry === 'CA' ? game.world.hCA : game.world.hUS;
-  return Math.max(1, Math.round(0.7 * h * pax * share / (365 * 2 * 150 * 0.62)));
+  const v = 0.7 * h * pax * share / (365 * 2 * 150 * 0.62);
+  return raw ? v : Math.max(1, Math.round(v));
 }
 
 /** nearest medium/large hub in the same country */
@@ -42,6 +43,11 @@ export function nearestHub(a) {
   }
   return { hub: best, d: bd };
 }
+/** the smallest regional aircraft that can fly d miles at time t (seat class), or null */
+export function easClass(d, t, rwy = 4) {
+  for (const cls of [19, 34, 50, 76]) { const type = regionalType(cls, t, rwy); if (!type) continue; const lim = type.jet ? (cls >= 76 ? P.regionalStage.jet76 : P.regionalStage.jet50) : P.regionalStage[cls]; if (d <= lim) return cls; }
+  return null;
+}
 export function easCeiling(game, a, t) {
   const { hub, d } = nearestHub(a);
   const rt = regionalType(19, t, a.rwy); if (!rt || !hub) return 0;
@@ -49,7 +55,9 @@ export function easCeiling(game, a, t) {
   const cost = bh * rt.costHr * cpi(t) + (bh * rt.fuel / KG_PER_GAL) * game.world.fuel + deps * 420 * cpi(t) + 40e3 * cpi(t);
   const pax = Math.min(deps * rt.seats * 0.55, (a.od * 1e6 * metroGrowth(W.metros[a.metroIdx], t)) / 12 * 0.5);
   const rev = pax * refFare(Math.max(d, 250), t) * 0.9;
-  return Math.max(15e3 * cpi(t), (cost - rev) * 1.05 + cost * 0.05);
+  // what a twice-daily 19-seater to the hub really loses each month in this game (fitted to the route model: a station, a gate, crews, fuel, almost no fares), plus a margin worth bidding for
+  const real = (44e3 + 207 * d) * (cpi(t) / cpi(0));
+  return Math.max(15e3 * cpi(t), (cost - rev) * 1.05 + cost * 0.05, real * 1.3);
 }
 
 /** Create lots that will close at the end of next quarter. Called at game start and after each docket resolution. */
@@ -59,6 +67,7 @@ export function generateLots(game, t, closeT) {
   const y = yearOf(closeT);
   const flags = ['US', 'CA'].filter((c) => game.airlines.some((a) => !a.dead && a.ctry === c));
   for (const a of W.airports) {
+    if (!airportOpen(a, closeT)) continue; // not built yet
     // slots
     if ((a.ctry === 'US' || a.ctry === 'CA') && slotControlled(a, closeT) && flags.includes(a.ctry)) {
       const free = slotPool(game, a) - slotsHeld(game, a.id);
@@ -70,6 +79,7 @@ export function generateLots(game, t, closeT) {
       if (a.ctry === c || !needsRights(c, a, closeT)) continue;
       if (a.ctry === 'CU' && c === 'US' && y < 2016) continue;
       if (a.id === 'HND' && y < HIST.REGULATION.hndIntlFrom) continue;
+      if (rightsSupply(game, a, c, closeT, true) < 0.75) continue; // no route case for a market that cannot yet fill a flight every third day
       const supply = rightsSupply(game, a, c, closeT);
       const k = `${a.id}|${c}`;
       const issued = Math.max(game.rightsIssued[k] || 0, rightsHeld(game, a.id, c));
@@ -79,7 +89,8 @@ export function generateLots(game, t, closeT) {
     // essential air service
     if (a.eas && flags.includes(a.ctry)) {
       const c = game.eas.contracts[a.id];
-      if (!c || c.endT <= closeT + 1) {
+      const turn = (a.idx + Math.floor(closeT / 3)) % 3 === 0; // unserved communities are re-tendered in rotation
+      if (((!c && turn) || (c && c.endT <= closeT + 1)) && easClass(nearestHub(a).d, closeT, a.rwy)) {
         const ceil = easCeiling(game, a, t);
         if (ceil > 0) add({ kind: 'eas', ap: a.id, flag: a.ctry, qty: 1, appraised: ceil, reserve: ceil, reverse: true, title: `Essential Air Service: ${a.city} (${a.id})`,
           terms: `2-year contract. At least 12 weekly round trips to a medium or large hub. Bid the monthly subsidy you need (ceiling ${money(ceil)}).` });
@@ -130,11 +141,14 @@ export function resolveDocket(game, t) {
         res.winners.push({ id: w.air.id, name: w.air.name, qty: 1 }); res.price = pay;
         const town = ap(lot.ap), air = w.air;
         if (!air.routes.some((r) => r.a === lot.ap || r.b === lot.ap)) {
-          let best = null; for (const [id, st] of Object.entries(air.stations)) { const h = ap(id); if (st.type === 'station' || (h.hub !== 'L' && h.hub !== 'M') || h.ctry !== town.ctry) continue; const d = W.dist[town.idx * W.n + h.idx]; if (d <= 450 && (!best || d < best.d)) best = { id, d }; }
-          const hubId = best?.id || nearestHub(town).hub?.id;
-          if (hubId) { air.routes.push({ id: nid(game, 'r'), a: hubId, b: lot.ap, reg: [{ model: 'R19', freq: 14 }], pL: 1, pB: 1, auto: true, openT: t, hist: [], stat: null }); for (const e of [hubId, lot.ap]) if (!air.stations[e]) air.stations[e] = { type: 'station', gates: 0, since: t }; }
+          const near = nearestHub(town);
+          let best = null; for (const [id, st] of Object.entries(air.stations)) { const h = ap(id); if (st.type === 'station' || (h.hub !== 'L' && h.hub !== 'M') || h.ctry !== town.ctry) continue; const d = W.dist[town.idx * W.n + h.idx]; if (d <= near.d + 80 && (!best || d < best.d)) best = { id, d }; }
+          const hubId = best?.id || near.hub?.id, dHub = best?.d ?? near.d;
+          const cls = easClass(dHub, t + 1, Math.min(town.rwy, ap(hubId)?.rwy ?? 4));
+          if (hubId && cls) { air.routes.push({ id: nid(game, 'r'), a: hubId, b: lot.ap, reg: [{ model: `R${cls}`, freq: 14 }], pL: 1, pB: 1, auto: true, openT: t, hist: [], stat: null }); for (const e of [hubId, lot.ap]) if (!air.stations[e]) air.stations[e] = { type: 'station', gates: 0, since: t }; }
+          lot._set = hubId && cls ? `A ${cls}-seat regional service to ${hubId} has been set up; adjust it as you like.` : 'No regional aircraft can fly that far yet: schedule the service yourself.';
         }
-        w.air.inbox.push({ t, kind: 'docket', pri: 2, text: `Won the EAS contract for ${ap(lot.ap).city}: ${money(pay)}/month for 2 years. A 19-seat regional service has been set up; adjust it as you like.` });
+        w.air.inbox.push({ t, kind: 'docket', pri: 2, text: `Won the EAS contract for ${ap(lot.ap).city}: ${money(pay)}/month for 2 years. ${lot._set || 'Your existing service there counts.'}` });
       }
     } else {
       // phantom industry bidder keeps prices honest in small games
@@ -176,7 +190,7 @@ export function easMonthly(game, air, opsRows, t, alerts) {
     for (const row of opsRows) {
       const r = row.route; if (r.a !== c.ap && r.b !== c.ap) continue;
       const other = ap(r.a === c.ap ? r.b : r.a);
-      if (other.hub === 'L' || other.hub === 'M') freq += row.freq;
+      if (other.hub === 'L' || other.hub === 'M') freq += Math.max(row.freq, (row.lines || []).reduce((s, L) => s + (L.req || 0), 0));
     }
     if (freq >= 11.5) { sub += c.subsidy; c.strikes = 0; }
     else if (t - c.startT >= windowOf(game) || c.strikes > 0) {

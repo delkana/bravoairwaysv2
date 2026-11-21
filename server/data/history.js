@@ -997,6 +997,8 @@ export const OPEN_SKIES = {
   AE: 1999, QA: 2001, IL: 2010,
   NG: 2000, MA: 2001, ET: 2005, KE: 2008,
   EG: 9999, ZA: 9999,
+  JO: 1996, GH: 2000,
+  SA: 2011, // applied on comity and reciprocity from April 2011, signed 2013
   // Asia
   SG: 1997, TW: 1997, KR: 1998,
   TH: 2005, IN: 2005,
@@ -1007,6 +1009,7 @@ export const OPEN_SKIES = {
   VN: 9999,
   // Oceania
   NZ: 1997, AU: 2008,
+  CK: 2006, // Cook Islands, in force February 2006
   PF: 2002, // French Polynesia, via the US-France agreement
   FJ: 1986, // no Open Skies treaty; the 1979 bilateral is liberal in practice
   // Mexico
@@ -1015,14 +1018,18 @@ export const OPEN_SKIES = {
   BS: 1986, JM: 1986, DO: 1986, AW: 1986, BB: 1986, SX: 1986, KY: 1986, BM: 1986, TC: 1986, LC: 1986,
   CW: 1997, // Netherlands Antilles Open Skies
   TT: 2010,
+  AG: 1986, // leisure state as above
+  HT: 1986, // no Open Skies treaty found for the period; the bilateral was liberal in practice
   CU: 9999, // US embargo: scheduled service only 2016-2019 under a capped MOU, then re-restricted
   // Central America
   PA: 1997, CR: 1997, GT: 1997, SV: 1997, HN: 1997,
+  NI: 1997,
   BZ: 1997, // no formal treaty found; liberal in practice alongside its neighbours
   // South America
   CL: 1997, PE: 1998,
   EC: 2000, // liberal 1986 bilateral; formal Open Skies only in 2022 - 2000 used as practical date
   UY: 2004, CO: 2011,
+  GY: 2013,
   BR: 2018, // signed 2011, in force 2018
   AR: 2019,
   VE: 9999,
@@ -1046,6 +1053,7 @@ export const OPEN_SKIES_CA = {
   IL: 2015,
   AE: 9999, // famously capped (the Emirates/Etihad dispute)
   QA: 9999, EG: 9999, ZA: 9999, NG: 9999, MA: 9999, ET: 9999, KE: 9999,
+  SA: 9999, JO: 9999, GH: 9999, // Saudi Arabia and Jordan: expanded bilaterals only
   // Asia
   KR: 2009,
   IN: 2022, // unlimited frequencies agreed November 2022
@@ -1054,17 +1062,22 @@ export const OPEN_SKIES_CA = {
   // Oceania
   NZ: 2009,
   AU: 9999, PF: 9999, FJ: 9999,
+  CK: 9999,
   // Mexico
   MX: 2014, // expanded agreement
   // Caribbean - leisure states treated as effectively open from 1986
   BS: 1986, JM: 1986, DO: 1986, AW: 1986, BB: 1986, SX: 1986, KY: 1986, BM: 1986, TC: 1986, LC: 1986,
   CU: 1986, // no embargo: Canadian carriers have always flown sun charters to Cuba freely
   TT: 2010, CW: 2011,
+  AG: 1986, // leisure state as above (formal Open Skies-type agreement May 2016)
+  HT: 9999, // expanded agreement December 2013, never open
   // Central America
   CR: 2011, SV: 2011, HN: 2011, GT: 2011, PA: 2011, BZ: 2011,
+  NI: 2012, // Open Skies-type agreement, January 2012
   // South America
   BR: 2011, CO: 2012,
   VE: 9999, EC: 9999, PE: 9999, CL: 9999, AR: 9999, UY: 9999,
+  GY: 2014, // Open Skies-type agreement, November 2014
 };
 
 // ---------------------------------------------------------------------------------------------

@@ -27,14 +27,15 @@ const all = [
   { name: 'Sun Startup', code: 'SS', ctry: 'US', home: 'LAS', archetype: 'startup', preset: 'b727' },
 ];
 const setup = all.slice(0, Number(arg('n', 4)));
-const game = newGame({ id: 'bal', name: 'balance', code: 'BAL', eventMode: mode, seed: arg('seed', '1') }, { id: 'u0', name: 'host' });
+const startYear = Number(arg('start', 1981));
+const game = newGame({ id: 'bal', name: 'balance', code: 'BAL', eventMode: mode, seed: arg('seed', '1'), startYear, endYear: Math.min(2031, startYear + years) }, { id: 'u0', name: 'host' });
 const t0 = Date.now();
 setup.forEach((s, i) => {
-  const a = foundAirline(game, { id: 'u' + i, name: 'bot' + i }, s);
+  const a = foundAirline(game, { id: 'u' + i, name: 'bot' + i }, startYear > 1983 ? { ...s, preset: 'modern' } : s);
   draftNetwork(game, a, s.home);
   syncRoutes(game, a);
   grantFounding(game, a, computeOps(game, a, eventsAt(game, game.t), game.t, { noLimits: true }));
-  if (!passive) a.pol.deputies.growth = 0;
+  if (!passive) { a.pol.deputies.growth = 0; a.pol.deputies.renew = 24; }
 });
 console.log(`setup ${Date.now() - t0}ms`);
 for (const a of game.airlines) {
@@ -71,6 +72,16 @@ for (let i = 0; i < years * 12; i++) {
   }
 }
 console.log('\nmax turn ms', maxMs, 'roi entries', Object.keys(game.roi).length, 'state bytes', JSON.stringify({ ...game, _markets: undefined, _hubMetros: undefined }).length);
+// --assert: fail loudly when the campaign misses its targets (used by `npm run campaign`)
+if (args.includes('--assert')) {
+  const alive = game.airlines.filter((x) => !x.dead).length, need = Math.ceil(game.airlines.length * 0.5);
+  const bad = [];
+  if (alive < need) bad.push(`only ${alive} of ${game.airlines.length} airlines survived (need ${need})`);
+  if (maxMs > 3000) bad.push(`slowest month took ${maxMs} ms (limit 3000)`); // airlines grow to 100+ aircraft since the deputies learned to expand; a month is still seconds, not minutes
+  for (const x of game.airlines) for (const r of x.fin.m.slice(-24)) for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && !Number.isFinite(v)) bad.push(`${x.code} has a non-finite ${k}`);
+  console.log(bad.length ? 'CAMPAIGN CHECK FAILED: ' + [...new Set(bad)].join('; ') : `CAMPAIGN CHECK OK: ${alive}/${game.airlines.length} airlines alive at the end, slowest month ${maxMs} ms`);
+  if (bad.length) process.exitCode = 1;
+}
 for (const d of game.decades) console.log('DECADE', d.label, d.rows.map((r) => `${r.name} idx ${Math.round(r.end)} ${r.pts}pts`).join(' | '));
 if (verbose) {
   for (const a of game.airlines.slice(0, 3)) {

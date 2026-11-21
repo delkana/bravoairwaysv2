@@ -82,7 +82,7 @@ export function lineCost(game, air, route, line, g, freq, pax, ctx) {
   const out = { fuelGal, fuel: 0, crew: 0, maint: 0, airport: 0, service: 0, regional: 0, bh, deps };
   if (g.reg) {
     const owned = air.pol.regionalOwned ? P.regionalOwnedDisc : 1;
-    out.regional = bh * type.costHr * c * owned * (1 + 0.25 * ctx.shortage) * ctx.wage ** 0.5;
+    out.regional = bh * type.costHr * c * owned * P.regionalMargin * (1 + 0.25 * ctx.shortage) * ctx.wage ** 0.5;
     out.fuel = fuelGal * ctx.fuelPrice; // unhedged (contract passes fuel through)
     out.airport = deps * (type.seats * 0.32 * P.landingPerTonne * apCost + P.groundRJ * apCost) * c + pax * P.paxFee * apCost * c;
     const svReg = serviceCost(air, Math.min(g.block, 1.2)) * 0.6;
@@ -105,6 +105,17 @@ export function lineCost(game, air, route, line, g, freq, pax, ctx) {
   const svc1 = serviceCost(air, g.block);
   out.service = pax * svc1 * c * (1 + 2.5 * (line.premShare || 0)); // premium cabins cost more to cater and staff
   return out;
+}
+
+/**
+ * Industry productivity: non-fuel unit costs fall in real terms over the decades (bigger aircraft per employee, automation,
+ * outsourcing), which is what let real fares halve. 1.0 in 1981.
+ */
+export function prodIdx(t) {
+  const y = yearOf(t) + ((t % 12) + 12) % 12 / 12;
+  const pts = P.productivity;
+  for (let i = 1; i < pts.length; i++) if (y <= pts[i][0]) { const [y0, v0] = pts[i - 1], [y1, v1] = pts[i]; return v0 + (v1 - v0) * clamp((y - y0) / (y1 - y0), 0, 1); }
+  return pts[pts.length - 1][1];
 }
 
 // ---------- finance ----------
@@ -146,6 +157,7 @@ export function updateCredit(game, air) {
   let lev = annE > 0 ? adjDebt / annE : adjDebt > 0 ? 12 : 0;
   lev = clamp(lev, 0, 12);
   if (ebitdar.n < 6) lev = 5; // no record yet
+  const net12 = trailing(air, 12, 'net'); if (net12.n >= 6 && net12.sum < 0 && rev.sum > 0) lev += clamp((-net12.sum / rev.sum) * 25, 0, 6); // lenders mark down an airline that is bleeding
   let score = 100 - lev * 9; // 0..100
   if (air.bankrupt && game.t < air.bankrupt.untilT + 36) score -= 25;
   if (ebitdar.n < 6) score = Math.min(score, 55);

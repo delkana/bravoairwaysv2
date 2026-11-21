@@ -1,1 +1,20 @@
-<!doctype html><title>Bravo Airways</title>
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Bravo Airways</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1a19'/%3E%3Cpath d='M5 19l22-9-6 13-4-5-5 4 1-5z' fill='%23ec835a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/app.css">
+<script>
+  // theme is applied before first paint; the toggle in the top bar writes the same key
+  try { var t = localStorage.getItem('ba2.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<div id="app"><div class="boot"><span class="spinner"></span> Bravo Airways</div></div>
+<noscript><p style="padding:24px">Bravo Airways needs JavaScript.</p></noscript>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

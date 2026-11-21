@@ -9,7 +9,7 @@ import { turnMinutes } from './policy.js';
 import { clamp } from './util.js';
 
 export const DAY = 1440;
-export const tzOf = (a) => Math.round(a.lon / 15) * 60;                      // minutes offset from UTC
+export const tzOf = (a) => (a.ctry === 'US' && a.sub === 'HI' ? -600 : a.ctry === 'US' && a.sub === 'AK' ? -540 : Math.round(a.lon / 15) * 60); // minutes offset from UTC (standard time; Hawaii and Alaska by state)
 export const toLocal = (utcMin, a) => (((utcMin + tzOf(a)) % DAY) + DAY) % DAY;
 export const toUtc = (localMin, a) => (((localMin - tzOf(a)) % DAY) + DAY) % DAY;
 export const dayCount = (m) => { let n = 0; for (let i = 0; i < 7; i++) if (m & (1 << i)) n++; return n; };
@@ -92,10 +92,22 @@ const spanOK = (air, p) => !chainProblem(air, p);
  * Add one round trip X–Y–X on a route, choosing a tail and a time automatically.
  * opts: { model, planeId }. Returns { ok, plane } or { ok:false, error }.
  */
+/** would addRoundTrip succeed? (tries it and puts every timetable back) */
+export function canAddRoundTrip(game, air, route, opts = {}) {
+  const snap = air.fleet.map((p) => [p, p.base, p.dep0, p.chain, p.holds, p.days]);
+  const copies = air.fleet.map((p) => [(p.chain || []).slice(), (p.holds || []).slice()]);
+  let ok = false;
+  try { ok = !!addRoundTrip(game, air, route, opts).ok; } finally { snap.forEach(([p, base, dep0, chain, holds, days], i) => { p.base = base; p.dep0 = dep0; p.chain = chain ? copies[i][0] : chain; p.holds = holds ? copies[i][1] : holds; p.days = days; }); }
+  return ok;
+}
+
 export function addRoundTrip(game, air, route, opts = {}) {
   const hubby = (id) => (air.stations[id]?.type === 'hub' ? 2 : air.stations[id]?.type === 'focus' ? 1 : 0);
   const ends = hubby(route.a) >= hubby(route.b) ? [route.a, route.b] : [route.b, route.a];
-  const usable = (p) => p.status !== 'sold' && (!opts.model || p.model === opts.model) && (!opts.planeId || p.id === opts.planeId);
+  const usable = (p) => p.status === 'active' && (!opts.model || p.model === opts.model) && (!opts.planeId || p.id === opts.planeId) && (!opts.only || opts.only.has(p.id));
+  // aircraft held back as spares are never picked automatically (naming a tail explicitly overrides this)
+  const idleBy = {}; for (const p of air.fleet) if (p.status === 'active' && !hasChain(p)) idleBy[p.model] = (idleBy[p.model] || 0) + 1;
+  const reserved = (p) => !opts.planeId && !hasChain(p) && idleBy[p.model] <= (air.spareTarget?.[p.model] || 0);
   let best = null;
   const consider = (p, trial, score) => { if (spanOK(air, trial) && (!best || score > best.score)) best = { p, trial, score }; };
   for (const p of air.fleet) {
@@ -119,18 +131,20 @@ export function addRoundTrip(game, air, route, opts = {}) {
           break;
         }
       }
-    } else {
+    } else if (!reserved(p)) {
       // idle tail: base it at the hub end (or the other end) and start a new rotation
       for (const base of ends) {
         const other = base === route.a ? route.b : route.a, a = ap(base), st = air.stations[base];
-        const cands = st?.bankT?.length ? st.bankT.map((b) => toUtc(b + P.bankDepOffset, a)) : [toUtc(6 * 60 + 30, a), toUtc(7 * 60 + 30, a), toUtc(9 * 60, a), toUtc(12 * 60, a), toUtc(15 * 60, a), toUtc(17 * 60 + 30, a)];
+        const cands = st?.bankT?.length ? st.bankT.map((b) => toUtc(b + P.bankDepOffset, a)) : Array.from({ length: 21 }, (_, i) => toUtc(6 * 60 + i * 30 + (air.fleet.indexOf(p) % 3) * 10, a));
         for (const dep0 of cands) {
           const trial = { ...p, base, dep0, days: 127, chain: [other, base], holds: [0, 0] };
           const legs = legsOf(air, trial);
           let spread = 600;
           for (const q of air.fleet) if (q !== p && hasChain(q)) for (const l of legsOf(air, q)) if (l.from === base && l.to === other) { const dd = Math.abs((l.dep - dep0) % DAY); spread = Math.min(spread, dd, DAY - dd); }
           const w = todWeight(toLocal(dep0, a), legs[0].blockH) + todWeight(toLocal(legs[1].dep, ap(other)), legs[0].blockH);
-          consider(p, trial, w * 100 + Math.min(spread, 240) * 0.2 + (base === ends[0] ? 5 : 0) - toLocal(dep0, a) / 200);
+          // also keep away from this base's other first departures so an unbanked station rolls through the day
+          let crowd = 0; for (const q of air.fleet) if (q !== p && q.base === base && q.dep0 != null) { const dd = Math.abs(q.dep0 - dep0) % DAY; if (Math.min(dd, DAY - dd) < 20) crowd++; }
+          consider(p, trial, w * 100 + Math.min(spread, 240) * 0.2 + (base === ends[0] ? 5 : 0) - toLocal(dep0, a) / 200 - (st?.bankT?.length ? 0 : crowd * 6));
         }
       }
     }
@@ -185,7 +199,11 @@ export function defaultBanks(n) {
 export function alignToBanks(game, air, hubId, opts = {}) {
   const st = air.stations[hubId]; const hub = ap(hubId);
   if (!st?.bankT?.length) return { moved: 0, off: 0 };
-  const perSlot = clamp(opts.perSlot || st.perSlot || 2, 1, 6), window = clamp(opts.window || st.window || 40, 15, 90), maxHold = 150;
+  const window = clamp(Number(opts.window) || Number(st.window) || 40, 15, 90), maxHold = 150;
+  // size the waves to the traffic unless the player fixed it: enough 5-minute slots for every arrival if spread evenly over the banks
+  let hubArr = 0; for (const p of air.fleet) if (hasChain(p)) { let f2 = p.base; for (const to of p.chain) { if (to === hubId) hubArr++; f2 = to; } }
+  const auto = Math.max(2, Math.ceil((hubArr / st.bankT.length) * 1.25 / (window / 5)));
+  const perSlot = clamp(opts.perSlot || Math.max(st.perSlot || 0, auto), 1, 12);
   st.perSlot = perSlot; st.window = window;
   const banks = []; for (let d = -1; d <= 2; d++) for (const b of st.bankT) banks.push(b + d * DAY);
   banks.sort((x, y) => x - y);

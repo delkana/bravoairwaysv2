@@ -227,6 +227,148 @@ US('PSP', 'Palm Springs Intl',                    'Palm Springs',    'CA',  2.6,
 US('SBA', 'Santa Barbara',                        'Santa Barbara',   'CA', 0.95, .50, .60, .50, 'flat',   0.9, 2, 5,   'S');
 
 // =====================================================================================
+// UNITED STATES - further small hubs and non-hub regional airports
+// (places that lost most or all of their service by 2019 carry a small od and a high g81)
+// =====================================================================================
+// --- Northeast
+US('ABE', 'Lehigh Valley Intl',                   'Allentown',       'PA', 0.86, .75, .30, .50, 'flat',   0.8, 3, 8,   'N');
+US('ACY', 'Atlantic City Intl',                   'Atlantic City',   'NJ',  1.1, .10, .60, .20, 'flat',   0.75, 4, 7,  'S');
+US('AVP', 'Wilkes-Barre/Scranton Intl',           'Scranton',        'PA', 0.53, .75, .25, .45, 'flat',   0.8, 3, 6,   'N');
+US('BGM', 'Greater Binghamton',                   'Binghamton',      'NY', 0.10, 3.0, .20, .50, 'flat',   0.75, 2, 4,  'N');
+US('ELM', 'Elmira Corning Regional',              'Elmira',          'NY', 0.30, .90, .25, .55, 'flat',   0.75, 2, 4,  'N');
+US('ERI', 'Erie Intl',                            'Erie',            'PA', 0.20, 2.5, .25, .45, 'flat',   0.75, 3, 4,  'N');
+US('ITH', 'Ithaca Tompkins Intl',                 'Ithaca',          'NY', 0.21, 1.1, .25, .55, 'flat',   0.75, 2, 3,  'N');
+US('SCE', 'University Park',                      'State College',   'PA', 0.39, .20, .30, .50, 'flat',   0.75, 2, 4,  'N');
+US('TTN', 'Trenton-Mercer',                       'Trenton',         'NJ', 0.80, .05, .55, .30, 'flat',   0.75, 2, 4,  'N');
+US('HYA', 'Cape Cod Gateway',                     'Hyannis',         'MA', 0.10, 3.0, .75, .25, 'summer', 0.8, 2, 4,   'N');
+US('ACK', 'Nantucket Memorial',                   'Nantucket',       'MA', 0.28, 1.0, .92, .20, 'summer', 0.9, 2, 5,   'N');
+US('MVY', "Martha's Vineyard",                    'Vineyard Haven',  'MA', 0.11, 1.2, .92, .20, 'summer', 0.9, 2, 3,   'N');
+// --- Mid-Atlantic / Southeast
+US('ROA', 'Roanoke-Blacksburg Regional',          'Roanoke',         'VA', 0.70, .85, .25, .50, 'flat',   0.8, 2, 6,   'N');
+US('LYH', 'Lynchburg Regional',                   'Lynchburg',       'VA', 0.17, 1.2, .20, .45, 'flat',   0.75, 2, 3,  'N');
+US('CHO', 'Charlottesville-Albemarle',            'Charlottesville', 'VA', 0.76, .20, .35, .55, 'flat',   0.8, 2, 5,   'N');
+US('HTS', 'Huntington Tri-State',                 'Huntington',      'WV', 0.21, 1.4, .25, .40, 'flat',   0.75, 2, 4,  'N');
+US('TRI', 'Tri-Cities',                           'Tri-Cities',      'TN', 0.43, 1.3, .25, .50, 'flat',   0.75, 3, 5,  'N');
+US('FAY', 'Fayetteville Regional',                'Fayetteville',    'NC', 0.46, 1.0, .25, .45, 'flat',   0.75, 3, 5,  'N');
+US('ILM', 'Wilmington Intl',                      'Wilmington',      'NC', 1.08, .25, .55, .40, 'summer', 0.8, 3, 8,   'S');
+US('OAJ', 'Albert J. Ellis',                      'Jacksonville',    'NC', 0.33, .50, .25, .40, 'flat',   0.75, 2, 3,  'N');
+US('EWN', 'Coastal Carolina Regional',            'New Bern',        'NC', 0.22, .55, .40, .35, 'flat',   0.75, 2, 3,  'N');
+US('HHH', 'Hilton Head',                          'Hilton Head Island', 'SC', 0.21, .30, .92, .15, 'summer', 0.85, 2, 3, 'N');
+US('AGS', 'Augusta Regional',                     'Augusta',         'GA', 0.63, .70, .35, .45, 'flat',   0.75, 3, 6,  'N');
+US('CSG', 'Columbus',                             'Columbus',        'GA', 0.10, 3.0, .20, .45, 'flat',   0.75, 2, 3,  'N');
+US('VLD', 'Valdosta Regional',                    'Valdosta',        'GA', 0.08, .80, .20, .40, 'flat',   0.7, 3, 2,   'N');
+US('DHN', 'Dothan Regional',                      'Dothan',          'AL', 0.09, 1.8, .20, .40, 'flat',   0.7, 3, 2,   'N');
+US('MGM', 'Montgomery Regional',                  'Montgomery',      'AL', 0.35, 1.4, .20, .50, 'flat',   0.75, 3, 5,  'N');
+US('GPT', 'Gulfport-Biloxi Intl',                 'Gulfport',        'MS', 0.72, .30, .55, .35, 'flat',   0.75, 3, 6,  'N');
+US('DAB', 'Daytona Beach Intl',                   'Daytona Beach',   'FL', 0.70, 1.1, .75, .25, 'sun',    0.8, 4, 6,   'N');
+US('MLB', 'Melbourne Orlando Intl',               'Melbourne',       'FL', 0.47, 1.3, .55, .50, 'sun',    0.8, 4, 6,   'N');
+US('GNV', 'Gainesville Regional',                 'Gainesville',     'FL', 0.56, .65, .25, .50, 'flat',   0.75, 3, 5,  'N');
+US('ECP', 'Northwest Florida Beaches Intl',       'Panama City',     'FL', 1.25, .16, .80, .25, 'summer', 0.8, 4, 7,   'S');
+US('MTH', 'Florida Keys Marathon Intl',           'Marathon',        'FL', 0.02, 2.5, .95, .10, 'sun',    0.8, 2, 2,   'N');
+US('LFT', 'Lafayette Regional',                   'Lafayette',       'LA', 0.50, 1.0, .20, .60, 'flat',   0.75, 3, 5,  'N');
+US('LCH', 'Lake Charles Regional',                'Lake Charles',    'LA', 0.12, 1.3, .30, .45, 'flat',   0.7, 2, 3,   'N');
+US('MLU', 'Monroe Regional',                      'Monroe',          'LA', 0.21, 1.4, .20, .45, 'flat',   0.7, 3, 4,   'N');
+US('FSM', 'Fort Smith Regional',                  'Fort Smith',      'AR', 0.18, 1.4, .20, .45, 'flat',   0.7, 3, 3,   'N');
+US('TXK', 'Texarkana Regional',                   'Texarkana',       'AR', 0.07, 1.4, .20, .40, 'flat',   0.7, 2, 2,   'N');
+// --- Midwest
+US('TOL', 'Eugene F. Kranz Toledo Express',       'Toledo',          'OH', 0.20, 3.0, .25, .45, 'flat',   0.75, 4, 6,  'N');
+US('EVV', 'Evansville Regional',                  'Evansville',      'IN', 0.47, 1.0, .25, .50, 'flat',   0.75, 3, 6,  'N');
+US('FWA', 'Fort Wayne Intl',                      'Fort Wayne',      'IN', 0.77, .80, .25, .50, 'flat',   0.75, 4, 8,  'N');
+US('SBN', 'South Bend Intl',                      'South Bend',      'IN', 0.80, 1.0, .30, .50, 'flat',   0.75, 3, 8,  'N');
+US('RFD', 'Chicago Rockford Intl',                'Rockford',        'IL', 0.23, .30, .40, .30, 'flat',   0.7, 4, 4,   'N');
+US('PIA', 'General Wayne A. Downing Peoria Intl', 'Peoria',          'IL', 0.67, .90, .25, .55, 'flat',   0.75, 4, 8,  'N');
+US('BMI', 'Central Illinois Regional',            'Bloomington',     'IL', 0.40, .20, .25, .60, 'biz',    0.75, 3, 5,  'N');
+US('CMI', 'University of Illinois Willard',       'Champaign',       'IL', 0.20, 1.7, .20, .50, 'flat',   0.75, 3, 4,  'N');
+US('SPI', 'Abraham Lincoln Capital',              'Springfield',     'IL', 0.16, 2.2, .25, .50, 'flat',   0.75, 3, 3,  'N');
+US('MLI', 'Quad Cities Intl',                     'Moline',          'IL', 0.70, .85, .25, .50, 'flat',   0.75, 4, 8,  'N');
+US('GRB', 'Green Bay Austin Straubel Intl',       'Green Bay',       'WI', 0.65, .75, .30, .45, 'flat',   0.75, 3, 7,  'N');
+US('ATW', 'Appleton Intl',                        'Appleton',        'WI', 0.75, .40, .25, .55, 'flat',   0.75, 3, 7,  'N');
+US('CWA', 'Central Wisconsin',                    'Wausau',          'WI', 0.26, .80, .25, .45, 'flat',   0.75, 3, 4,  'N');
+US('LSE', 'La Crosse Regional',                   'La Crosse',       'WI', 0.17, 1.3, .25, .45, 'flat',   0.75, 3, 3,  'N');
+US('LAN', 'Capital Region Intl',                  'Lansing',         'MI', 0.36, 1.7, .25, .50, 'flat',   0.75, 3, 6,  'N');
+US('AZO', 'Kalamazoo/Battle Creek Intl',          'Kalamazoo',       'MI', 0.28, 1.6, .20, .55, 'flat',   0.75, 2, 5,  'N');
+US('MBS', 'MBS Intl',                             'Saginaw',         'MI', 0.22, 2.5, .20, .50, 'flat',   0.75, 3, 5,  'N');
+US('TVC', 'Cherry Capital',                       'Traverse City',   'MI', 0.57, .40, .65, .30, 'summer', 0.8, 2, 5,   'N');
+US('DLH', 'Duluth Intl',                          'Duluth',          'MN', 0.31, 1.1, .35, .40, 'flat',   0.75, 4, 4,  'N');
+US('RST', 'Rochester Intl',                       'Rochester',       'MN', 0.36, 1.0, .15, .65, 'flat',   0.8, 3, 4,   'N');
+US('GFK', 'Grand Forks Intl',                     'Grand Forks',     'ND', 0.23, .90, .20, .45, 'flat',   0.75, 2, 3,  'N');
+US('MOT', 'Minot Intl',                           'Minot',           'ND', 0.30, .60, .15, .55, 'flat',   0.75, 3, 4,  'N');
+US('ISN', 'Sloulin Field Intl',                   'Williston',       'ND', 0.14, .60, .10, .70, 'flat',   0.75, 2, 2,  'N');
+US('LNK', 'Lincoln',                              'Lincoln',         'NE', 0.31, 2.0, .20, .50, 'flat',   0.75, 4, 6,  'N');
+US('MHK', 'Manhattan Regional',                   'Manhattan',       'KS', 0.14, .40, .15, .50, 'flat',   0.7, 2, 2,   'N');
+US('JLN', 'Joplin Regional',                      'Joplin',          'MO', 0.09, 1.5, .20, .40, 'flat',   0.7, 2, 2,   'N');
+US('COU', 'Columbia Regional',                    'Columbia',        'MO', 0.25, .60, .20, .50, 'flat',   0.7, 2, 3,   'N');
+// --- South-central / Southwest
+US('BRO', 'Brownsville South Padre Island Intl',  'Brownsville',     'TX', 0.24, 1.0, .45, .30, 'flat',   0.7, 2, 4,   'N');
+US('GRK', 'Killeen Regional',                     'Killeen',         'TX', 0.26, .50, .15, .45, 'flat',   0.7, 4, 4,   'N');
+US('LRD', 'Laredo Intl',                          'Laredo',          'TX', 0.20, .60, .25, .40, 'flat',   0.7, 3, 3,   'N');
+US('MFE', 'McAllen Intl',                         'McAllen',         'TX', 0.72, .40, .40, .40, 'flat',   0.75, 2, 6,  'N');
+US('TYR', 'Tyler Pounds Regional',                'Tyler',           'TX', 0.10, 1.0, .20, .45, 'flat',   0.7, 2, 2,   'N');
+US('SAF', 'Santa Fe Regional',                    'Santa Fe',        'NM', 0.27, .10, .75, .35, 'flat',   0.8, 3, 3,   'N');
+US('ROW', 'Roswell Air Center',                   'Roswell',         'NM', 0.13, .55, .25, .40, 'flat',   0.7, 4, 2,   'N');
+US('HOB', 'Lea County Regional',                  'Hobbs',           'NM', 0.05, .50, .10, .60, 'flat',   0.7, 2, 1,   'N');
+US('FLG', 'Flagstaff Pulliam',                    'Flagstaff',       'AZ', 0.23, .50, .60, .30, 'flat',   0.8, 3, 2,   'N');
+US('YUM', 'Yuma Intl',                            'Yuma',            'AZ', 0.20, .60, .40, .35, 'sun',    0.75, 4, 3,  'N');
+// --- Mountain West
+US('GJT', 'Grand Junction Regional',              'Grand Junction',  'CO', 0.48, .80, .45, .40, 'flat',   0.8, 4, 6,   'N');
+US('DRO', 'Durango-La Plata County',              'Durango',         'CO', 0.39, .40, .70, .25, 'summer', 0.8, 3, 4,   'N');
+US('GUC', 'Gunnison-Crested Butte Regional',      'Gunnison',        'CO', 0.08, .70, .90, .15, 'ski',    0.9, 3, 3,   'N');
+US('TEX', 'Telluride Regional',                   'Telluride',       'CO', 0.02, .05, .97, .15, 'ski',    1.0, 2, 2,   'N');
+US('SGU', 'St. George Regional',                  'St. George',      'UT', 0.26, .12, .55, .30, 'flat',   0.75, 3, 3,  'N');
+US('CPR', 'Casper/Natrona County Intl',           'Casper',          'WY', 0.18, 3.0, .20, .55, 'flat',   0.75, 4, 4,  'N');
+US('CYS', 'Cheyenne Regional',                    'Cheyenne',        'WY', 0.04, 3.0, .20, .50, 'flat',   0.7, 3, 2,   'N');
+US('GCC', 'Northeast Wyoming Regional',           'Gillette',        'WY', 0.055, 1.5, .10, .60, 'flat',  0.7, 3, 2,   'N');
+US('RKS', 'Southwest Wyoming Regional',           'Rock Springs',    'WY', 0.045, 2.2, .10, .60, 'flat',  0.7, 4, 2,   'N');
+US('SHR', 'Sheridan County',                      'Sheridan',        'WY', 0.03, 1.6, .30, .40, 'flat',   0.7, 3, 1,   'N');
+US('RIW', 'Central Wyoming Regional',             'Riverton',        'WY', 0.02, 3.0, .25, .40, 'flat',   0.7, 3, 1,   'N');
+US('GTF', 'Great Falls Intl',                     'Great Falls',     'MT', 0.37, 1.2, .30, .45, 'flat',   0.75, 4, 5,  'N');
+US('HLN', 'Helena Regional',                      'Helena',          'MT', 0.23, .75, .30, .50, 'flat',   0.75, 3, 3,  'N');
+US('FCA', 'Glacier Park Intl',                    'Kalispell',       'MT', 0.70, .17, .80, .25, 'summer', 0.8, 3, 5,   'N');
+US('IDA', 'Idaho Falls Regional',                 'Idaho Falls',     'ID', 0.33, .70, .35, .45, 'flat',   0.75, 3, 4,  'N');
+US('PIH', 'Pocatello Regional',                   'Pocatello',       'ID', 0.085, 1.9, .20, .45, 'flat',  0.7, 3, 2,   'N');
+US('TWF', 'Magic Valley Regional',                'Twin Falls',      'ID', 0.10, 1.0, .25, .40, 'flat',   0.7, 3, 2,   'N');
+US('LWS', 'Lewiston-Nez Perce County',            'Lewiston',        'ID', 0.13, .90, .25, .40, 'flat',   0.7, 2, 2,   'N');
+// --- Pacific
+US('PSC', 'Tri-Cities',                           'Pasco',           'WA', 0.86, .35, .25, .55, 'flat',   0.8, 3, 7,   'N');
+US('YKM', 'Yakima Air Terminal',                  'Yakima',          'WA', 0.14, 1.6, .25, .40, 'flat',   0.75, 3, 2,  'N');
+US('BLI', 'Bellingham Intl',                      'Bellingham',      'WA', 0.74, .13, .50, .30, 'flat',   0.75, 2, 5,  'N');
+US('PUW', 'Pullman-Moscow Regional',              'Pullman',         'WA', 0.135, .50, .20, .50, 'flat',  0.75, 2, 2,  'N');
+US('EAT', 'Pangborn Memorial',                    'Wenatchee',       'WA', 0.12, .80, .35, .40, 'flat',   0.75, 2, 2,  'N');
+US('ALW', 'Walla Walla Regional',                 'Walla Walla',     'WA', 0.095, .90, .35, .40, 'flat',  0.75, 2, 2,  'N');
+US('MFR', 'Rogue Valley Intl-Medford',            'Medford',         'OR', 1.05, .30, .40, .40, 'flat',   0.8, 3, 7,   'S');
+US('RDM', 'Roberts Field (Redmond/Bend)',         'Redmond',         'OR',  1.0, .10, .65, .35, 'flat',   0.8, 2, 6,   'S');
+US('OTH', 'Southwest Oregon Regional',            'North Bend',      'OR', 0.04, 1.5, .40, .30, 'flat',   0.7, 2, 1,   'N');
+US('LMT', 'Crater Lake-Klamath Regional',         'Klamath Falls',   'OR', 0.025, 3.0, .30, .35, 'flat',  0.7, 4, 1,   'N');
+US('BFL', 'Meadows Field',                        'Bakersfield',     'CA', 0.30, 1.3, .15, .50, 'flat',   0.75, 4, 5,  'N');
+US('SMX', 'Santa Maria Public',                   'Santa Maria',     'CA', 0.05, 2.0, .35, .35, 'flat',   0.75, 3, 2,  'N');
+US('SBP', 'San Luis Obispo County Regional',      'San Luis Obispo', 'CA', 0.54, .22, .50, .45, 'flat',   0.8, 2, 4,   'N');
+US('MRY', 'Monterey Regional',                    'Monterey',        'CA', 0.44, 1.3, .65, .40, 'flat',   0.85, 2, 5,  'N');
+US('STS', 'Charles M. Schulz-Sonoma County',      'Santa Rosa',      'CA', 0.48, .10, .60, .40, 'flat',   0.85, 2, 4,  'N');
+US('RDD', 'Redding Regional',                     'Redding',         'CA', 0.09, 1.3, .30, .40, 'flat',   0.75, 2, 2,  'N');
+US('ACV', 'California Redwood Coast-Humboldt County', 'Arcata',      'CA', 0.14, 1.1, .35, .35, 'flat',   0.75, 2, 2,  'N');
+US('MOD', 'Modesto City-County',                  'Modesto',         'CA', 0.02, 3.0, .15, .40, 'flat',   0.7, 2, 1,   'N');
+US('SCK', 'Stockton Metropolitan',                'Stockton',        'CA', 0.17, 1.1, .35, .30, 'flat',   0.7, 4, 3,   'N');
+
+// =====================================================================================
+// UNITED STATES - secondary / reliever airports inside existing metros
+// (same catchment as the metro's main airport: they share its metro id and g81)
+// =====================================================================================
+US('ORH', 'Worcester Regional',                   'Worcester',       'MA', 0.19, .38, .35, .45, 'biz',    0.75, 2, 4,  'N', { m: 'BOS', ba: 0.6 });
+US('PSM', 'Portsmouth Intl at Pease',             'Portsmouth',      'NH', 0.20, .38, .50, .25, 'biz',    0.7, 4, 3,   'N', { m: 'BOS', ba: 0.5 });
+US('ILG', 'Wilmington (New Castle)',              'Wilmington',      'DE', 0.08, .38, .40, .40, 'biz',    0.7, 2, 2,   'N', { m: 'PHL', ba: 0.6 });
+US('LBE', 'Arnold Palmer Regional',               'Latrobe',         'PA', 0.30, .60, .60, .15, 'biz',    0.7, 3, 3,   'N', { m: 'PIT', ba: 0.5 });
+US('PHF', 'Newport News/Williamsburg Intl',       'Newport News',    'VA', 0.40, .40, .35, .45, 'flat',   0.75, 3, 6,  'N', { m: 'ORF', ba: 0.75 });
+US('PGD', 'Punta Gorda',                          'Punta Gorda',     'FL',  1.6, .08, .92, .08, 'sun',    0.7, 2, 6,   'S', { m: 'RSW', ba: 0.6 });
+US('LCK', 'Rickenbacker Intl',                    'Columbus',        'OH', 0.30, .30, .70, .10, 'biz',    0.7, 4, 3,   'N', { m: 'CMH', ba: 0.5 });
+US('GYY', 'Gary/Chicago Intl',                    'Gary',            'IN', 0.03, .40, .45, .25, 'biz',    0.7, 3, 2,   'N', { m: 'CHI', ba: 0.5 });
+US('BLV', 'MidAmerica St. Louis',                 'Belleville',      'IL', 0.30, .55, .70, .10, 'biz',    0.7, 4, 3,   'N', { m: 'STL', ba: 0.5 });
+US('PAE', 'Seattle Paine Field Intl',             'Everett',         'WA',  1.0, .20, .40, .65, 'summer', 1.1, 3, 2,   'S', { m: 'SEA', ba: 0.85 });
+US('BFI', 'King County Intl-Boeing Field',        'Seattle',         'WA', 0.05, .20, .30, .75, 'summer', 1.0, 4, 2,   'N', { m: 'SEA', ba: 1.15 });
+US('CCR', 'Buchanan Field',                       'Concord',         'CA', 0.02, .36, .35, .60, 'flat',   0.9, 2, 1,   'N', { m: 'SFO', ba: 0.7 });
+US('PMD', 'Palmdale Regional',                    'Palmdale',        'CA', 0.02, .36, .40, .45, 'flat',   0.8, 4, 2,   'N', { m: 'LAX', ba: 0.5 });
+US('OXR', 'Oxnard',                               'Oxnard',          'CA', 0.03, .36, .40, .50, 'flat',   0.8, 2, 2,   'N', { m: 'LAX', ba: 0.6 });
+
+// =====================================================================================
 // UNITED STATES - resort airports
 // =====================================================================================
 US('ASE', 'Aspen/Pitkin County',                  'Aspen',           'CO',  0.6, .30, .95, .30, 'ski',    1.3, 2, 6,   'N');
@@ -257,6 +399,26 @@ US('BRW', 'Wiley Post-Will Rogers Memorial',      'Utqiagvik',       'AK', 0.10,
 US('STT', 'Cyril E. King',                        'Charlotte Amalie', 'VI', 1.4, .50, .95, .15, 'sun',    1.0, 2, 11,  'S');
 US('STX', 'Henry E. Rohlsen',                     'Christiansted',   'VI', 0.45, .80, .80, .25, 'sun',    0.9, 4, 6,   'N');
 US('GUM', 'Antonio B. Won Pat Intl',              'Hagatna',         'GU',  3.0, .25, .80, .30, 'sun',    1.2, 4, 18,  'S');
+
+// --- more Alaska
+US('ENA', 'Kenai Municipal',                      'Kenai',           'AK', 0.19, .90, .35, .45, 'summer', 1.0, 3, 2,   'N');
+US('HOM', 'Homer',                                'Homer',           'AK', 0.075, .80, .50, .35, 'summer', 1.0, 2, 1,  'N');
+US('VDZ', 'Valdez Pioneer Field',                 'Valdez',          'AK', 0.022, 2.5, .35, .50, 'summer', 1.0, 2, 1,  'N');
+US('AKN', 'King Salmon',                          'King Salmon',     'AK', 0.07, 1.0, .50, .40, 'summer', 1.1, 3, 1,   'N');
+US('DLG', 'Dillingham',                           'Dillingham',      'AK', 0.06, .80, .25, .45, 'summer', 1.1, 2, 1,   'N');
+US('DUT', 'Unalaska (Tom Madsen)',                'Unalaska',        'AK', 0.06, .60, .10, .65, 'flat',   1.2, 2, 1,   'N');
+US('SCC', 'Deadhorse',                            'Prudhoe Bay',     'AK', 0.15, 1.0, .02, .95, 'flat',   1.3, 2, 2,   'N');
+US('HNS', 'Haines',                               'Haines',          'AK', 0.016, 1.0, .50, .35, 'summer', 1.0, 1, 1,  'N');
+US('SGY', 'Skagway',                              'Skagway',         'AK', 0.02, 1.0, .80, .20, 'summer', 1.0, 1, 1,   'N');
+// --- more Hawaii (JHM shares Maui's catchment with OGG)
+US('MKK', 'Molokai',                              'Kaunakakai',      'HI', 0.14, 2.0, .50, .30, 'sun',    0.9, 1, 2,   'N');
+US('LNY', 'Lanai',                                'Lanai City',      'HI', 0.10, .80, .85, .20, 'sun',    0.9, 2, 2,   'N');
+US('JHM', 'Kapalua',                              'Lahaina',         'HI', 0.04, .25, .97, .10, 'sun',    1.1, 1, 2,   'N', { m: 'OGG', ba: 0.8 });
+// --- more Puerto Rico
+US('BQN', 'Rafael Hernandez',                     'Aguadilla',       'PR', 0.54, .10, .50, .25, 'sun',    0.8, 4, 4,   'N');
+US('PSE', 'Mercedita',                            'Ponce',           'PR', 0.20, .60, .40, .35, 'sun',    0.8, 3, 3,   'N');
+US('VQS', 'Antonio Rivera Rodriguez',             'Vieques',         'PR', 0.07, .80, .80, .15, 'sun',    0.8, 1, 1,   'N');
+US('CPX', 'Benjamin Rivera Noriega',              'Culebra',         'PR', 0.03, .80, .85, .10, 'sun',    0.8, 1, 1,   'N');
 
 // =====================================================================================
 // UNITED STATES - Essential Air Service communities (45)
@@ -317,6 +479,45 @@ US('CDV', 'Merle K. (Mudhole) Smith',             'Cordova',         'AK', 0.035
 US('YAK', 'Yakutat',                              'Yakutat',         'AK', 0.022, 0.9, .40, .30, 'summer', 0.6, 2, 1,  'N', E);
 
 // =====================================================================================
+// UNITED STATES - further Essential Air Service communities (29)
+// =====================================================================================
+// --- Northeast / Mid-Atlantic
+US('RKD', 'Knox County Regional',                 'Rockland',        'ME', 0.012, 1.5, .50, .25, 'summer', 0.6, 2, 1,  'N', E);
+US('PBG', 'Plattsburgh Intl',                     'Plattsburgh',     'NY', 0.15, 0.2, .55, .20, 'flat',   0.6, 4, 2,   'N', E);
+US('HGR', 'Hagerstown Regional',                  'Hagerstown',      'MD', 0.020, 1.5, .30, .30, 'flat',  0.6, 2, 1,   'N', E);
+// --- South
+US('MCN', 'Middle Georgia Regional',              'Macon',           'GA', 0.020, 3.0, .15, .35, 'flat',  0.6, 2, 1,   'N', E);
+US('TUP', 'Tupelo Regional',                      'Tupelo',          'MS', 0.015, 1.5, .15, .35, 'flat',  0.6, 2, 1,   'N', E);
+US('OWB', 'Owensboro-Daviess County Regional',    'Owensboro',       'KY', 0.035, 0.8, .30, .30, 'flat',  0.6, 3, 1,   'N', E);
+// --- Midwest / Great Plains
+US('EAU', 'Chippewa Valley Regional',             'Eau Claire',      'WI', 0.040, 1.2, .15, .35, 'flat',  0.6, 3, 1,   'N', E);
+US('PLN', 'Pellston Regional',                    'Pellston',        'MI', 0.050, 0.9, .50, .25, 'summer', 0.6, 2, 1,  'N', E);
+US('BJI', 'Bemidji Regional',                     'Bemidji',         'MN', 0.055, 0.7, .25, .35, 'flat',  0.6, 2, 1,   'N', E);
+US('ABR', 'Aberdeen Regional',                    'Aberdeen',        'SD', 0.055, 0.9, .15, .35, 'flat',  0.6, 2, 1,   'N', E);
+US('DIK', 'Dickinson Theodore Roosevelt Regional', 'Dickinson',      'ND', 0.040, 0.6, .10, .55, 'flat',  0.6, 2, 1,   'N', E);
+US('MCK', 'McCook Ben Nelson Regional',           'McCook',          'NE', 0.008, 1.5, .15, .30, 'flat',  0.6, 2, 1,   'N', E);
+US('SLN', 'Salina Regional',                      'Salina',          'KS', 0.020, 2.0, .15, .35, 'flat',  0.6, 4, 1,   'N', E);
+// --- Mountain West / Southwest
+US('PRC', 'Prescott Regional',                    'Prescott',        'AZ', 0.050, 0.8, .30, .35, 'flat',  0.6, 3, 1,   'N', E);
+US('CEZ', 'Cortez Municipal',                     'Cortez',          'CO', 0.016, 1.2, .35, .30, 'flat',  0.6, 2, 1,   'N', E);
+US('PUB', 'Pueblo Memorial',                      'Pueblo',          'CO', 0.012, 3.0, .20, .40, 'flat',  0.6, 4, 1,   'N', E);
+US('CNY', 'Canyonlands Regional',                 'Moab',            'UT', 0.030, 0.3, .80, .15, 'summer', 0.6, 2, 1,  'N', E);
+US('VEL', 'Vernal Regional',                      'Vernal',          'UT', 0.012, 1.0, .15, .50, 'flat',  0.6, 2, 1,   'N', E);
+// --- Alaska
+US('ADK', 'Adak',                                 'Adak',            'AK', 0.008, 2.0, .10, .60, 'flat',  0.6, 3, 1,   'N', E);
+US('WRG', 'Wrangell',                             'Wrangell',        'AK', 0.025, 0.9, .35, .35, 'summer', 0.6, 2, 1,  'N', E);
+US('PSG', 'Petersburg James A. Johnson',          'Petersburg',      'AK', 0.040, 0.8, .35, .40, 'summer', 0.6, 2, 1,  'N', E);
+US('GST', 'Gustavus',                             'Gustavus',        'AK', 0.020, 0.7, .85, .15, 'summer', 0.6, 2, 1,  'N', E);
+US('ANI', 'Aniak',                                'Aniak',           'AK', 0.020, 0.8, .10, .45, 'flat',  0.6, 2, 1,   'N', E);
+US('GAL', 'Edward G. Pitka Sr.',                  'Galena',          'AK', 0.015, 1.5, .10, .50, 'flat',  0.6, 2, 1,   'N', E);
+US('MCG', 'McGrath',                              'McGrath',         'AK', 0.008, 1.5, .10, .45, 'flat',  0.6, 2, 1,   'N', E);
+US('UNK', 'Unalakleet',                           'Unalakleet',      'AK', 0.015, 0.8, .10, .45, 'flat',  0.6, 2, 1,   'N', E);
+// --- Hawaii / Puerto Rico
+US('HNM', 'Hana',                                 'Hana',            'HI', 0.006, 1.0, .85, .10, 'sun',   0.6, 1, 1,   'N', E);
+US('MUE', 'Waimea-Kohala',                        'Kamuela',         'HI', 0.006, 2.0, .50, .25, 'sun',   0.6, 2, 1,   'N', E);
+US('MAZ', 'Eugenio Maria de Hostos',              'Mayaguez',        'PR', 0.015, 3.0, .30, .30, 'sun',   0.6, 2, 1,   'N', E);
+
+// =====================================================================================
 // CANADA
 // =====================================================================================
 CA('YYZ', 'Toronto Pearson Intl',                 'Toronto',         'ON',  35,  .28, .45, .85, 'biz',    1.8, 4, 106, 'L', { m: 'YTO', ba: 1.0 });
@@ -356,6 +557,77 @@ CA('YHY', 'Hay River/Merlyn Carter',              'Hay River',       'NT', 0.03,
 CA('YVP', 'Kuujjuaq',                             'Kuujjuaq',        'QC', 0.06, .50, .15, .50, 'flat',   0.9, 2, 1,   'N', E);
 CA('YYQ', 'Churchill',                            'Churchill',       'MB', 0.03, 1.0, .60, .30, 'summer', 0.9, 3, 1,   'N', E);
 CA('YYR', 'Goose Bay',                            'Happy Valley-Goose Bay', 'NL', 0.09, .80, .15, .50, 'flat', 0.9, 4, 2, 'N', E);
+
+// --- further regional cities (od is roughly 2019 terminal passengers)
+// Ontario
+CA('YQG', 'Windsor Intl',                         'Windsor',         'ON', 0.38, .60, .35, .50, 'flat',   0.9, 3, 4,   'N');
+CA('YGK', 'Kingston Norman Rogers',               'Kingston',        'ON', 0.07, 1.0, .30, .50, 'flat',   0.85, 2, 2,  'N');
+CA('YYB', 'North Bay Jack Garland',               'North Bay',       'ON', 0.06, 1.8, .25, .45, 'flat',   0.85, 4, 2,  'N');
+CA('YSB', 'Greater Sudbury',                      'Sudbury',         'ON', 0.27, .80, .25, .50, 'flat',   0.9, 2, 3,   'N');
+CA('YTS', 'Timmins Victor M. Power',              'Timmins',         'ON', 0.20, .80, .20, .55, 'flat',   0.9, 2, 3,   'N');
+CA('YAM', 'Sault Ste. Marie',                     'Sault Ste. Marie', 'ON', 0.20, .90, .25, .50, 'flat',  0.9, 2, 3,   'N');
+// Quebec
+CA('YBG', 'Saguenay-Bagotville',                  'Saguenay',        'QC', 0.13, 1.0, .30, .50, 'flat',   0.9, 4, 2,   'N');
+CA('YUY', 'Rouyn-Noranda',                        'Rouyn-Noranda',   'QC', 0.12, .80, .15, .60, 'flat',   0.9, 2, 2,   'N');
+CA('YVO', "Val-d'Or",                             "Val-d'Or",        'QC', 0.10, .90, .15, .60, 'flat',   0.9, 4, 2,   'N');
+CA('YGP', 'Michel-Pouliot Gaspe',                 'Gaspe',           'QC', 0.04, 1.0, .45, .35, 'summer', 0.85, 2, 1,  'N');
+CA('YZV', 'Sept-Iles',                            'Sept-Iles',       'QC', 0.14, 1.4, .20, .55, 'flat',   0.9, 2, 2,   'N');
+CA('YBC', 'Baie-Comeau',                          'Baie-Comeau',     'QC', 0.05, 2.0, .20, .50, 'flat',   0.85, 2, 1,  'N');
+// Atlantic
+CA('YSJ', 'Saint John',                           'Saint John',      'NB', 0.28, .80, .30, .55, 'flat',   0.9, 2, 3,   'N');
+CA('YQY', 'J.A. Douglas McCurdy Sydney',          'Sydney',          'NS', 0.19, 1.0, .40, .40, 'summer', 0.9, 2, 2,   'N');
+CA('YDF', 'Deer Lake Regional',                   'Deer Lake',       'NL', 0.37, .25, .50, .40, 'summer', 0.9, 3, 3,   'N');
+CA('YQX', 'Gander Intl',                          'Gander',          'NL', 0.15, 1.0, .30, .45, 'flat',   0.9, 4, 3,   'N');
+CA('YWK', 'Wabush',                               'Wabush',          'NL', 0.09, 1.0, .10, .70, 'flat',   0.9, 2, 2,   'N');
+// Prairies
+CA('YBR', 'Brandon Municipal',                    'Brandon',         'MB', 0.065, .60, .30, .40, 'flat',  0.85, 2, 1,  'N');
+CA('YTH', 'Thompson',                             'Thompson',        'MB', 0.10, 1.0, .15, .55, 'flat',   0.9, 2, 2,   'N');
+CA('YQD', 'The Pas',                              'The Pas',         'MB', 0.03, 1.5, .15, .45, 'flat',   0.85, 2, 1,  'N');
+CA('YQU', 'Grande Prairie',                       'Grande Prairie',  'AB', 0.40, .30, .20, .65, 'flat',   0.95, 3, 4,  'N');
+CA('YQL', 'Lethbridge',                           'Lethbridge',      'AB', 0.10, 1.5, .25, .50, 'flat',   0.9, 2, 2,   'N');
+CA('YXH', 'Medicine Hat',                         'Medicine Hat',    'AB', 0.035, 2.0, .20, .50, 'flat',  0.85, 2, 1,  'N');
+CA('YOJ', 'High Level',                           'High Level',      'AB', 0.02, 1.2, .10, .60, 'flat',   0.85, 2, 1,  'N');
+// Edmonton's downtown airport (closed 2013): same catchment as YEG, far better for business travel
+CA('YXD', 'Edmonton City Centre',                 'Edmonton',        'AB', 0.25, .35, .20, .90, 'flat',   1.0, 2, 6,   'N', { m: 'YEG', ba: 1.3 });
+// British Columbia
+CA('YKA', 'Kamloops',                             'Kamloops',        'BC', 0.35, .40, .45, .45, 'flat',   0.9, 3, 3,   'N');
+CA('YXC', 'Cranbrook/Canadian Rockies Intl',      'Cranbrook',       'BC', 0.18, .50, .50, .40, 'flat',   0.9, 3, 2,   'N');
+CA('YQQ', 'Comox Valley',                         'Comox',           'BC', 0.41, .15, .50, .40, 'summer', 0.9, 4, 3,   'N');
+CA('YCD', 'Nanaimo',                              'Nanaimo',         'BC', 0.48, .15, .45, .45, 'summer', 0.9, 2, 3,   'N');
+CA('YBL', 'Campbell River',                       'Campbell River',  'BC', 0.05, 1.5, .45, .40, 'summer', 0.85, 2, 1,  'N');
+CA('YPR', 'Prince Rupert',                        'Prince Rupert',   'BC', 0.06, 2.0, .35, .45, 'summer', 0.9, 2, 1,   'N');
+CA('YXT', 'Northwest Regional Terrace-Kitimat',   'Terrace',         'BC', 0.22, .50, .20, .60, 'flat',   0.9, 2, 2,   'N');
+CA('YXJ', 'North Peace Regional',                 'Fort St. John',   'BC', 0.27, .35, .10, .75, 'flat',   0.9, 2, 3,   'N');
+CA('YYE', 'Northern Rockies Regional',            'Fort Nelson',     'BC', 0.015, 2.5, .10, .60, 'flat',  0.85, 2, 1,  'N', E);
+CA('YYF', 'Penticton Regional',                   'Penticton',       'BC', 0.11, 1.0, .55, .35, 'summer', 0.9, 2, 2,   'N');
+CA('YCG', 'West Kootenay Regional',               'Castlegar',       'BC', 0.07, 1.2, .40, .40, 'flat',   0.9, 2, 1,   'N');
+CA('YWL', 'Williams Lake',                        'Williams Lake',   'BC', 0.025, 2.0, .20, .50, 'flat',  0.85, 2, 1,  'N');
+CA('YZT', 'Port Hardy',                           'Port Hardy',      'BC', 0.025, 2.0, .35, .40, 'summer', 0.85, 2, 1, 'N');
+CA('YPW', 'Powell River',                         'Powell River',    'BC', 0.03, 1.5, .35, .40, 'flat',   0.85, 1, 1,  'N');
+// --- further remote / subsidised communities (fly-in or island points)
+CA('YGR', 'Iles-de-la-Madeleine',                 'Iles-de-la-Madeleine', 'QC', 0.06, .70, .60, .30, 'summer', 0.9, 1, 1, 'N', E);
+CA('YNA', 'Natashquan',                           'Natashquan',      'QC', 0.008, 1.0, .15, .45, 'flat',  0.9, 1, 1,   'N', E);
+CA('YKL', 'Schefferville',                        'Schefferville',   'QC', 0.015, 3.0, .10, .60, 'flat',  0.9, 2, 1,   'N', E);
+CA('YGW', 'Kuujjuarapik',                         'Kuujjuarapik',    'QC', 0.03, .70, .10, .50, 'flat',   0.9, 2, 1,   'N', E);
+CA('YPX', 'Puvirnituq',                           'Puvirnituq',      'QC', 0.03, .40, .10, .50, 'flat',   0.9, 2, 1,   'N', E);
+CA('YMO', 'Moosonee',                             'Moosonee',        'ON', 0.03, 1.0, .20, .45, 'flat',   0.9, 1, 1,   'N', E);
+CA('YZP', 'Sandspit',                             'Sandspit',        'BC', 0.025, 2.0, .40, .35, 'summer', 0.9, 2, 1,  'N', E);
+CA('YDA', 'Dawson City',                          'Dawson City',     'YT', 0.015, .80, .60, .30, 'summer', 0.9, 2, 1,  'N', E);
+CA('YSM', 'Fort Smith',                           'Fort Smith',      'NT', 0.015, 1.2, .15, .50, 'flat',  0.9, 2, 1,   'N', E);
+CA('YVQ', 'Norman Wells',                         'Norman Wells',    'NT', 0.02, 1.5, .10, .70, 'flat',   0.9, 2, 1,   'N', E);
+CA('YUX', 'Sanirajak (Hall Beach)',               'Sanirajak',       'NU', 0.008, .80, .10, .50, 'flat',  0.9, 2, 1,   'N', E);
+CA('YZS', 'Coral Harbour',                        'Coral Harbour',   'NU', 0.008, .60, .10, .50, 'flat',  0.9, 2, 1,   'N', E);
+CA('YRB', 'Resolute Bay',                         'Resolute',        'NU', 0.008, 2.0, .20, .60, 'flat',  0.9, 2, 1,   'N', E);
+CA('YBX', 'Lourdes-de-Blanc-Sablon',              'Blanc-Sablon',    'QC', 0.03, 1.0, .20, .45, 'flat',   0.9, 1, 1,   'N', E);
+// --- fly-in communities with short gravel strips (class 1). Not flagged eas: the subsidy contract needs
+//     flights to a medium/large hub, and nothing that can use these strips has the range to reach one.
+CA('YPH', 'Inukjuak',                             'Inukjuak',        'QC', 0.02, .40, .10, .50, 'flat',   0.9, 1, 1,   'N');
+CA('YBK', 'Baker Lake',                           'Baker Lake',      'NU', 0.015, .50, .10, .50, 'flat',  0.9, 1, 1,   'N');
+CA('YHK', 'Gjoa Haven',                           'Gjoa Haven',      'NU', 0.010, .50, .10, .50, 'flat',  0.9, 1, 1,   'N');
+CA('YGT', 'Igloolik',                             'Igloolik',        'NU', 0.012, .50, .10, .50, 'flat',  0.9, 1, 1,   'N');
+CA('YIO', 'Pond Inlet',                           'Pond Inlet',      'NU', 0.012, .50, .20, .50, 'flat',  0.9, 1, 1,   'N');
+CA('YTE', 'Kinngait (Cape Dorset)',               'Kinngait',        'NU', 0.010, .50, .15, .50, 'flat',  0.9, 1, 1,   'N');
+CA('YXP', 'Pangnirtung',                          'Pangnirtung',     'NU', 0.012, .50, .25, .45, 'flat',  0.9, 1, 1,   'N');
 
 // =====================================================================================
 // INTERNATIONAL - od counts only passengers to/from the US and Canada.
@@ -460,6 +732,58 @@ SAM('SCL', 'Santiago Arturo Merino Benitez',      'Santiago',        'CL',  1.2,
 SAM('EZE', 'Buenos Aires Ezeiza',                 'Buenos Aires',    'AR',  1.5, .25, .60, .50, 'flat',   1.3, 4, 8,   'M');
 SAM('GRU', 'Sao Paulo Guarulhos',                 'Sao Paulo',       'BR',  2.8, .15, .45, .75, 'flat',   1.4, 4, 10,  'M');
 SAM('GIG', 'Rio de Janeiro Galeao',               'Rio de Janeiro',  'BR',  0.8, .60, .75, .40, 'flat',   1.3, 4, 8,   'M');
+
+// =====================================================================================
+// INTERNATIONAL - further destinations (same conventions as above)
+// =====================================================================================
+// --- Europe (ORY shares the Paris catchment with CDG)
+EUR('GLA', 'Glasgow',                             'Glasgow',         'GB',  0.4, .45, .65, .40, 'summer', 1.3, 3, 4,   'M');
+EUR('ORY', 'Paris Orly',                          'Paris',           'FR',  0.7, .30, .80, .50, 'summer', 1.6, 4, 6,   'M', { m: 'CDG', ba: 0.95 });
+EUR('GVA', 'Geneva',                              'Geneva',          'CH',  0.5, .45, .45, .80, 'summer', 1.6, 4, 4,   'M');
+EUR('DUS', 'Dusseldorf',                          'Dusseldorf',      'DE',  0.6, .30, .35, .75, 'summer', 1.5, 3, 5,   'M');
+// BER is absent from OpenFlights; coordinates taken from the OurAirports database (EDDB).
+EUR('BER', 'Berlin Brandenburg',                  'Berlin',          'DE',  0.6, .12, .60, .55, 'summer', 1.4, 4, 5,   'M', { lat: 52.361738, lon: 13.502341 });
+EUR('PRG', 'Prague Vaclav Havel',                 'Prague',          'CZ', 0.45, .03, .75, .40, 'summer', 1.2, 4, 4,   'M');
+EUR('HEL', 'Helsinki Vantaa',                     'Helsinki',        'FI', 0.45, .20, .50, .55, 'summer', 1.4, 4, 4,   'M');
+EUR('VCE', 'Venice Marco Polo',                   'Venice',          'IT',  0.6, .03, .95, .15, 'summer', 1.4, 4, 4,   'M');
+// --- Middle East / Africa
+MEA('AUH', 'Abu Dhabi Zayed Intl',                'Abu Dhabi',       'AE',  1.1, .01, .35, .55, 'flat',   1.4, 4, 6,   'M');
+MEA('JED', 'Jeddah King Abdulaziz',               'Jeddah',          'SA',  0.4, .15, .30, .45, 'flat',   1.3, 4, 4,   'M');
+MEA('AMM', 'Amman Queen Alia',                    'Amman',           'JO', 0.45, .15, .50, .35, 'flat',   1.2, 4, 4,   'M');
+MEA('ACC', 'Accra Kotoka',                        'Accra',           'GH',  0.4, .03, .35, .45, 'flat',   1.2, 4, 3,   'M');
+MEA('CPT', 'Cape Town Intl',                      'Cape Town',       'ZA',  0.2, .03, .85, .30, 'flat',   1.2, 4, 3,   'M');
+// --- Asia
+ASIA('CAN', 'Guangzhou Baiyun',                   'Guangzhou',       'CN',  0.9, .01, .35, .70, 'flat',   1.4, 4, 6,   'M');
+ASIA('NGO', 'Nagoya Chubu Centrair',              'Nagoya',          'JP',  0.4, .25, .35, .75, 'flat',   1.7, 4, 5,   'M');
+ASIA('SGN', 'Ho Chi Minh City Tan Son Nhat',      'Ho Chi Minh City', 'VN', 0.9, .01, .50, .30, 'flat',   1.1, 4, 5,   'M');
+// --- Oceania
+OCE('BNE', 'Brisbane',                            'Brisbane',        'AU',  0.5, .08, .70, .40, 'flat',   1.5, 4, 4,   'M');
+OCE('RAR', 'Rarotonga Intl',                      'Avarua',          'CK', 0.04, .30, .98, .03, 'flat',   1.2, 3, 2,   'M');
+// --- Mexico
+MEX('BJX', 'Leon/Guanajuato Del Bajio',           'Leon',            'MX',  0.8, .08, .40, .50, 'flat',   1.0, 4, 6,   'M');
+MEX('ZIH', 'Ixtapa-Zihuatanejo',                  'Zihuatanejo',     'MX',  0.3, .50, .97, .03, 'sun',    1.0, 3, 4,   'M');
+MEX('CZM', 'Cozumel',                             'Cozumel',         'MX',  0.4, .60, .98, .03, 'sun',    1.1, 3, 4,   'M');
+MEX('QRO', 'Queretaro Intercontinental',          'Queretaro',       'MX',  0.3, .01, .20, .85, 'biz',    1.0, 4, 4,   'M');
+// --- Caribbean
+CARIB('FPO', 'Freeport Grand Bahama',             'Freeport',        'BS',  0.2, 2.5, .95, .10, 'sun',    1.2, 4, 4,   'M');
+CARIB('POP', 'Puerto Plata Gregorio Luperon',     'Puerto Plata',    'DO',  0.6, .10, .95, .05, 'sun',    1.1, 4, 6,   'M');
+CARIB('VRA', 'Varadero Juan Gualberto Gomez',     'Varadero',        'CU',  0.9, .03, .99, .01, 'sun',    1.0, 4, 8,   'M');
+CARIB('PAP', 'Port-au-Prince Toussaint Louverture', 'Port-au-Prince', 'HT', 0.9, .30, .30, .25, 'flat',   1.1, 3, 5,   'M');
+CARIB('ANU', 'Antigua V.C. Bird',                 "St. John's",      'AG', 0.45, .50, .95, .10, 'sun',    1.2, 3, 5,   'M');
+CARIB('UVF', 'St. Lucia Hewanorra',               'Vieux Fort',      'LC', 0.55, .20, .97, .05, 'sun',    1.2, 3, 5,   'M');
+CARIB('CUR', 'Curacao Hato',                      'Willemstad',      'CW',  0.3, .70, .90, .15, 'sun',    1.2, 4, 4,   'M');
+// --- Central America
+CAM('MGA', 'Managua Augusto C. Sandino',          'Managua',         'NI', 0.55, .20, .45, .35, 'flat',   1.0, 3, 4,   'M');
+CAM('TGU', 'Tegucigalpa Toncontin',               'Tegucigalpa',     'HN', 0.45, .25, .35, .40, 'flat',   1.0, 2, 4,   'M');
+CAM('RTB', 'Roatan Juan Manuel Galvez',           'Roatan',          'HN',  0.2, .03, .98, .03, 'sun',    1.0, 2, 3,   'M');
+// --- South America
+SAM('BAQ', 'Barranquilla Ernesto Cortissoz',      'Barranquilla',    'CO',  0.3, .60, .35, .40, 'flat',   1.0, 3, 4,   'M');
+SAM('CTG', 'Cartagena Rafael Nunez',              'Cartagena',       'CO',  0.5, .10, .90, .20, 'flat',   1.1, 3, 4,   'M');
+SAM('CLO', 'Cali Alfonso Bonilla Aragon',         'Cali',            'CO', 0.45, .30, .40, .40, 'flat',   1.0, 3, 4,   'M');
+SAM('GYE', 'Guayaquil Jose Joaquin de Olmedo',    'Guayaquil',       'EC',  0.8, .30, .40, .40, 'flat',   1.1, 3, 5,   'M');
+SAM('MVD', 'Montevideo Carrasco',                 'Montevideo',      'UY', 0.15, .30, .50, .50, 'flat',   1.3, 4, 3,   'M');
+SAM('GEO', 'Georgetown Cheddi Jagan',             'Georgetown',      'GY', 0.35, .25, .35, .30, 'flat',   1.1, 3, 3,   'M');
+SAM('CNF', 'Belo Horizonte Confins',              'Belo Horizonte',  'BR',  0.2, .02, .30, .65, 'flat',   1.3, 3, 3,   'M');
 
 export default rows;
 export { rows };

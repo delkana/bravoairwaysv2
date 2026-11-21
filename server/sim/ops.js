@@ -4,7 +4,7 @@ import { P } from './params.js';
 import { clamp, yearOf } from './util.js';
 import { routeLegal, aircraftFits, slotControlled, needsRights, fareBounds, REG_T, allianceList } from './rules.js';
 import { resolveCfg, cfgSeats } from './cabins.js';
-import { serviceScore, leisureBonus, ffpPull, ffpAward, bagBias, buyDown, loungeFit } from './policy.js';
+import { serviceScore, leisureBonus, ffpPull, ffpAward, bagBias, bagBiasBiz, buyDown, loungeFit } from './policy.js';
 import { hasChain, chainProblem, legsOf, dayCount, pairKey, toUtc, toLocal, todWeight, gatePeaks, connectionsAt, DAY } from './sched.js';
 
 const SECONDARY = new Set(['DAL', 'MDW', 'SNA', 'BUR', 'LGB', 'YTZ', 'HOU', 'OAK']);
@@ -29,7 +29,7 @@ export const isRegModel = (m) => typeof m === 'string' && /^R\d+$/.test(m);
 export function planeActive(game, p, ev, air, t) {
   if (p.status !== 'active') return false;
   if (ev.ground.has(p.model)) return false;
-  if (air.groundedType && air.groundedType.model === p.model && t < air.groundedType.untilT && t >= air.groundedType.untilT - 1) return false;
+  if (p.groundT === t) return false; // grounded for inspection after a maintenance finding
   const m = ac(p.model);
   if (m.stage === 2 && !p.hush && t >= (air.ctry === 'CA' ? REG_T.stage3CA : REG_T.stage3US)) return false;
   return true;
@@ -128,7 +128,7 @@ export function computeOps(game, air, ev, t = game.t, opts = {}) {
     const m = agg.get(r.id) || agg.set(r.id, new Map()).get(r.id);
     const x = m.get(model) || m.set(model, { n: 0, seats: 0, F: 0, J: 0, W: 0, g: { type, reg, block: blockH, d: r.d ?? (r.d = distance(r.a, r.b)) } }).get(model);
     x.n += n;
-    if (reg) x.seats += n * type.seats; else { x.seats += n * cfgSeats(cfg); x.F += n * (cfg.F || 0); x.J += n * (cfg.J || 0); x.W += n * (cfg.W || 0); }
+    if (reg) x.seats += n * type.seats; else { x.seats += n * cfgSeats(cfg); x.F += n * (cfg.F || 0); x.J += n * (cfg.J || 0); x.W += n * (cfg.W || 0); x.dense = (x.dense || 0) + (cfg.dense ? n * (cfg.Y || 0) : 0); }
   };
   const addQ = (r, f) => { const a = qf.get(r.id) || qf.set(r.id, []).get(r.id); a.push({ from: f.from, dep: f.dep, w: f.w, tw: todWeight(toLocal(f.dep, ap(f.from)), f.blockH) }); };
   for (const [p, legs] of legsByPlane) {
@@ -184,21 +184,21 @@ export function computeOps(game, air, ev, t = game.t, opts = {}) {
   for (const r of air.routes) {
     const m = agg.get(r.id); if (!m) continue;
     const f = Math.min(scaleAt[r.a] ?? 1, scaleAt[r.b] ?? 1) * strike;
-    const lines = []; let freq = 0, seats = 0, block = 0, prop = true, prem = 0, wide = 0; const cab = { F: 0, J: 0, W: 0 };
+    const lines = []; let freq = 0, seats = 0, block = 0, prop = true, prem = 0, wide = 0, dense = 0; const cab = { F: 0, J: 0, W: 0 };
     for (const [model, x] of m) {
       const eff = (x.n / 2) * (x.g.reg && !air.pol.regionalOwned && strike < 1 ? f / strike : f); // weekly round trips (contract regionals fly through your strikes)
       const s = x.seats / x.n, pF = x.F / x.n, pJ = x.J / x.n, pW = x.W / x.n;
       lines.push({ line: { model, freq: x.n / 2, seats: s, premShare: s > 0 ? (pF * 2 + pJ * 1.5 + pW * 0.3) / s : 0 }, g: x.g, eff, seats: s, req: x.n / 2 });
       freq += eff; seats += eff * s; block += eff * x.g.block;
       if (!(x.g.reg && !x.g.type.jet)) prop = false;
-      cab.F += eff * pF; cab.J += eff * pJ; cab.W += eff * pW; prem += eff * (pF + pJ);
+      cab.F += eff * pF; cab.J += eff * pJ; cab.W += eff * pW; prem += eff * (pF + pJ); dense += eff * ((x.dense || 0) / x.n);
       if (!x.g.reg && x.g.type.cat === 'WB') wide += eff;
     }
     // attractiveness-weighted frequency: bad hours count less, and flights bunched within 40 minutes add little
     let q = 0; const list = (qf.get(r.id) || []).slice().sort((x, y) => (x.from < y.from ? -1 : x.from > y.from ? 1 : x.dep - y.dep));
     for (let i = 0; i < list.length; i++) { const cur = list[i], prev = list[i - 1]; const bunched = prev && prev.from === cur.from && cur.dep - prev.dep < 40; q += cur.w * cur.tw * (bunched ? 0.6 : 1); }
     const qfW = ((q * 7) / 2) * f;
-    rows.push({ route: r, lines, rightsAt: r.rightsAt, freq, qf: Math.max(qfW, freq * 0.3), seats: freq > 0 ? seats / freq : 0, block: freq > 0 ? block / freq : 0, turboprop: prop, premSeats: freq > 0 ? prem / freq : 0, wide: wide > freq / 2,
+    rows.push({ route: r, lines, rightsAt: r.rightsAt, freq, qf: Math.max(qfW, freq * 0.3), seats: freq > 0 ? seats / freq : 0, block: freq > 0 ? block / freq : 0, turboprop: prop, premSeats: freq > 0 ? prem / freq : 0, wide: wide > freq / 2, denseShare: seats > 0 ? dense / seats : 0,
       cab: freq > 0 ? { F: cab.F / freq, J: cab.J / freq, W: cab.W / freq } : { F: 0, J: 0, W: 0 } });
   }
   // ---- connections from the real timetable ----
@@ -241,11 +241,11 @@ export function buildDemandInputs(game, opsByAir, t = game.t) {
     const bd = buyDown(air);
     const ffpAge = air.ffp.since != null ? clamp((t - air.ffp.since) / 24, 0.2, 1) : 0;
     alInfo.push({
-      rep: air.rep, service: serviceScore(air), ontime: air.ontime, leisBonus: leisureBonus(air),
+      rep: air.rep, service: serviceScore(air), ontime: air.ontime, leisBonus: leisureBonus(air), bizFareBias: bagBiasBiz(air, t),
       connAdj: 0, ffpPull: ffpPull(air) * ffpAge,
       attract: 1 + (air.labor.staff.morale - 50) * 0.0015,
       depShare: new Map(Object.entries(air.metroShare || {}).map(([k, v]) => [Number(k), v])),
-      lounge, conn: ops?.conn || new Map(), stQ, partners, allianceHubs, leisFareBias: bagBias(air),
+      lounge, conn: ops?.conn || new Map(), stQ, partners, allianceHubs, leisFareBias: bagBias(air, t),
     });
     if (air.dead || !ops) return;
     const rm = rmAt(t);
@@ -258,8 +258,9 @@ export function buildDemandInputs(game, opsByAir, t = game.t) {
       legs.push({
         al: ai, a: ap(r.a).idx, b: ap(r.b).idx, freq: row.freq, qf: row.qf, seats: row.seats,
         capLF: rm.lf * (1 - award), prot: rm.prot,
-        fareL: clamp(r.pL, lo, hi), fareB: clamp(r.pB, lo, hi) * (1 - bd) + clamp(r.pL, lo, hi) * 0.5 * bd,
-        block: row.block, turboprop: row.turboprop, age: r.goodwill ? 99 : t - r.openT,
+        fareL: clamp(r.pL, lo, hi), fareB: clamp(r.pB, lo, hi) * (1 - bd) + clamp(r.pL, lo, hi) * 0.5 * bd, pL: clamp(r.pL, lo, hi), pB: clamp(r.pB, lo, hi),
+        comfB: -(P.denseBiz * row.denseShare) - (row.premSeats < 1 && !row.turboprop ? P.noPremiumBiz : 0), comfL: -P.denseLeis * row.denseShare,
+        block: row.block, turboprop: row.turboprop, age: r.goodwill || r._draft ? 99 : t - r.openT, // drafts are judged at maturity, not during ramp-up
         premium: row.seats > 0 && row.premSeats / row.seats > 0.04 ? premGen : 0,
       });
       legRef.push({ ai, row });

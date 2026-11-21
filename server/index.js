@@ -1,16 +1,26 @@
 // Bravo Airways v2 server: accounts, lobby, the clock, actions, persistence.
+import zlibV from 'node:zlib';
+import fsV from 'node:fs';
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as store from './store.js';
-import { newGame, foundAirline, airlineOf, SCHEMA } from './sim/state.js';
+import { newGame, foundAirline, airlineOf, reconcileWorld, upgradeGame, SCHEMA } from './sim/state.js';
 import { runTurn } from './sim/turn.js';
-import { applyAction, afterSchedule } from './sim/actions.js';
+import { applyAction, afterSchedule, leaseGatesNow } from './sim/actions.js';
+import { computeOps } from './sim/ops.js';
+import { eventsAt } from './sim/events.js';
 import { buildView, staticData, hubView, airportInfo, cabinInfo } from './sim/view.js';
 import { planRoute, marketInfo, suggestions } from './sim/advisor.js';
+import { searchFlights, fareCalendar, exploreFares } from './sim/booking.js';
+// one spelling and currency table for the page and for the notifications sent from here; without it notifications go out as written
+let respell = (x) => x, recurrency = (x) => x, fxFor = () => 1;
+try { ({ respell, recurrency, fxFor } = await import('../client/js/spell.js')); } catch (e) { console.error('spelling table not loaded:', e.message); }
 import { fmtT, monthOf, money } from './sim/util.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -18,7 +28,19 @@ const root = path.resolve(here, '..');
 const PORT = process.env.PORT || 3000;
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1); // Railway terminates TLS in front of the app; rate limits need the real client address
 app.use(express.json({ limit: '300kb' }));
+// gzip JSON responses (the state payload is a few hundred KB for big airlines)
+app.use((req, res, next) => {
+  const json = res.json.bind(res);
+  res.json = (obj) => {
+    const body = JSON.stringify(obj);
+    if (body.length < 2048 || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.set('Content-Type', 'application/json; charset=utf-8'); return res.send(body); }
+    zlib.gzip(body, { level: 5 }, (err, buf) => { if (err) return json(obj); res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); res.send(buf); });
+    return res;
+  };
+  next();
+});
 
 // ---------------- state ----------------
 let users = {};            // id -> { id, name, lname, salt, hash, tokens: [] }
@@ -30,11 +52,14 @@ const STATIC = staticData();
 const scrypt = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const tokenUser = (tok) => (tok ? Object.values(users).find((u) => u.tokens.includes(tok)) : null);
 const saveUsers = () => store.put('users', users).catch((e) => console.error('save users', e.message));
-const stripGame = (g) => { const { _markets, _marketsT, _hubMetros, ...rest } = g; return rest; };
+const stripGame = (g) => { const { _markets, _marketsT, _hubMetros, _viewHost, busy, ...rest } = g; return rest; };
 async function saveGame(g) { try { await store.put(`game-${g.id}`, stripGame(g)); } catch (e) { console.error('save game', g.id, e.message); } }
-function touch(g) { dirty.add(g.id); }
+function touch(g) { dirty.add(g.id); g.rev = Math.max((g.rev || 0) + 1, Date.now()); } // rev: changes whenever the game does (clients and caches key on it)
 setInterval(() => { for (const id of dirty) { const g = games.get(id); if (g) saveGame(g); } dirty.clear(); }, 4000).unref();
 
+/** a quiet "something changed" to everyone in the game, at most once every few seconds (fares, timetables and fleets are public) */
+const pulses = new Map();
+function pulse(g) { if (pulses.has(g.id)) return; const tm = setTimeout(() => { pulses.delete(g.id); broadcast(g.id, { type: 'update' }); }, 5000); tm.unref?.(); pulses.set(g.id, tm); }
 function broadcast(gameId, msg) {
   const set = sockets.get(gameId); if (!set) return;
   const s = JSON.stringify(msg);
@@ -48,7 +73,7 @@ const auth = (req, res, next) => {
   req.user = u; next();
 };
 const rate = new Map();
-const limit = (key, max, ms) => { const now = Date.now(); const a = (rate.get(key) || []).filter((x) => now - x < ms); a.push(now); rate.set(key, a); return a.length > max; };
+const limit = (key, max, ms) => { const now = Date.now(); const a = (rate.get(key) || []).filter((x) => now - x < ms); const over = a.length >= max; if (!over) a.push(now); rate.set(key, a); return over; }; // only accepted requests count
 
 app.post('/api/register', (req, res) => {
   if (limit('reg' + req.ip, 10, 3600e3)) return res.status(429).json({ error: 'Too many attempts. Try later.' });
@@ -101,7 +126,7 @@ const withGame = (req, res, next) => {
   req.game = g; req.air = airlineOf(g, req.user.id); next();
 };
 const G = '/api/g/:id';
-app.get(`${G}/state`, auth, withGame, (req, res) => { try { res.json(buildView(req.game, req.user)); } catch (e) { console.error(e); res.status(500).json({ error: e.message }); } });
+app.get(`${G}/state`, auth, withGame, (req, res) => { try { if (req.air) req.air.lastSeenT = req.game.t; res.json(buildView(req.game, req.user)); } catch (e) { console.error(e); res.status(500).json({ error: e.message }); } });
 
 app.post(`${G}/found`, auth, withGame, (req, res) => {
   const g = req.game;
@@ -129,17 +154,22 @@ app.post(`${G}/action`, auth, withGame, (req, res) => {
   if (!r.ok) return res.status(400).json(r);
   touch(g);
   if (['tradeOffer', 'tradeAccept', 'codeshare', 'ready', 'bid'].includes(req.body.type)) broadcast(g.id, { type: 'update' });
+  else if (!req.body.preview) pulse(g);
   if (req.body.type === 'ready' && g.settings.earlyAdvance && g.phase === 'running' && g.airlines.filter((a) => !a.dead && !a.away).every((a) => a.ready)) advance(g, 1);
   res.json(r);
 });
 
 // ---------------- queries ----------------
-app.post(`${G}/plan`, auth, withGame, (req, res) => { if (!req.air) return res.status(400).json({ error: 'No airline.' }); if (limit('plan' + req.user.id, 60, 60e3)) return res.status(429).json({ error: 'Slow down a little.' }); try { res.json(planRoute(req.game, req.air, req.body)); } catch (e) { console.error(e); res.status(400).json({ ok: false, error: e.message }); } });
+app.post(`${G}/plan`, auth, withGame, (req, res) => { if (!req.air) return res.status(400).json({ error: 'No airline.' }); if (limit('plan' + req.user.id, 60, 60e3)) return res.status(429).json({ error: 'Slow down a little.' }); try { const r = planRoute(req.game, req.air, req.body); res.status(r.ok ? 200 : 400).json(r); } catch (e) { console.error(e); res.status(400).json({ ok: false, error: e.message }); } });
 app.get(`${G}/market`, auth, withGame, (req, res) => res.json(marketInfo(req.game, String(req.query.a), String(req.query.b)) || { error: 'No such market.' }));
 app.get(`${G}/airport/:ap`, auth, withGame, (req, res) => res.json(airportInfo(req.game, req.params.ap, req.air) || { error: 'Unknown airport.' }));
 app.get(`${G}/hub/:ap`, auth, withGame, (req, res) => res.json((req.air && hubView(req.game, req.air, req.params.ap)) || { error: 'No station there.' }));
 app.get(`${G}/suggest`, auth, withGame, (req, res) => res.json({ items: req.air ? suggestions(req.game, req.air) : [] }));
 app.get(`${G}/cabins`, auth, withGame, (req, res) => res.json(cabinInfo(req.game, req.air, String(req.query.model)) || { error: 'Unknown type.' }));
+// the traveller's view: search what every airline in the game flies and charges (read-only; any member of the game)
+app.get(`${G}/flights`, auth, withGame, (req, res) => { if (limit('fl' + req.user.id, 120, 60e3)) return res.status(429).json({ error: 'Slow down a little.' }); try { const r = searchFlights(req.game, req.query); res.status(r.ok ? 200 : 400).json(r); } catch (e) { console.error('flights', e); res.status(500).json({ error: 'The search failed.' }); } });
+app.get(`${G}/explore`, auth, withGame, (req, res) => { if (limit('fx' + req.user.id, 20, 60e3)) return res.status(429).json({ error: 'Slow down a little.' }); try { const r = exploreFares(req.game, req.query); res.status(r.ok ? 200 : 400).json(r); } catch (e) { console.error('explore', e); res.status(500).json({ error: 'The search failed.' }); } });
+app.get(`${G}/farecal`, auth, withGame, (req, res) => { if (limit('fc' + req.user.id, 40, 60e3)) return res.status(429).json({ error: 'Slow down a little.' }); try { res.json(fareCalendar(req.game, req.query)); } catch (e) { console.error('farecal', e); res.status(500).json({ error: 'The search failed.' }); } });
 app.post(`${G}/chat`, auth, withGame, (req, res) => {
   const text = String(req.body.text || '').trim().slice(0, 400); if (!text) return res.json({ ok: true });
   if (limit('chat' + req.user.id, 20, 60e3)) return res.status(429).json({ error: 'Slow down a little.' });
@@ -154,12 +184,25 @@ async function advance(g, n = 1) {
   let last = null;
   for (let i = 0; i < n && !g.over; i++) {
     if (monthOf(g.t) === 0) await store.put(`snap-${g.id}-${g.t}`, stripGame(g)).catch(() => {});
-    try { last = runTurn(g); } catch (e) { console.error('turn failed', g.id, fmtT(g.t), e); g.paused = true; g.news.push({ t: g.t, kind: 'info', title: 'The clock was paused', text: `The month could not be processed (${e.message}). The host has been asked to look.` }); break; }
+    const before = JSON.stringify(stripGame(g));
+    try { last = runTurn(g); } catch (e) { console.error('turn failed', g.id, fmtT(g.t), e); const prev = JSON.parse(before); for (const k of Object.keys(g)) if (!(k in prev) && k !== 'busy') delete g[k]; Object.assign(g, prev); g.paused = true; g.news.push({ t: g.t, kind: 'info', title: 'The clock was paused', text: `The month could not be processed (${e.message}). The host has been asked to look.` }); break; }
     if (g.settings.discord && (monthOf(g.t) === 0 || g.over)) discord(g);
+    notifyAirlines(g);
   }
   scheduleNext(g); touch(g); await saveGame(g);
   broadcast(g.id, { type: 'tick', t: g.t, date: fmtT(g.t), nextTickAt: g.nextTickAt });
   return last;
+}
+/** private pings: an airline with its own webhook hears about what needs it (decisions, shortages, warnings) */
+function notifyAirlines(g) {
+  for (const a of g.airlines) {
+    if (a.dead || !a.webhook) continue;
+    const items = a.inbox.filter((x) => x.t === g.t - 1 && (x.pri >= 2 || x.kind === 'docket' || x.kind === 'milestone')).map((x) => `• ${x.text}`);
+    for (const d of a.decisions || []) if (d.deadlineT - g.t <= 3 || d.deadlineT - (g.t - 1) === (g.settings.window || 12)) items.push(`• Decision: ${d.title} (by ${fmtT(d.deadlineT)})`);
+    if (!items.length) continue;
+    const names = g.airlines.map((x) => x.name).concat(g.name); // American spelling and US dollars for a US airline, Canadian spelling and dollars for a Canadian one; names stay as written
+    fetch(a.webhook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: `**${a.name}** — ${fmtT(g.t)} in *${g.name}*\n${recurrency(respell(items.slice(0, 12).join('\n'), a.ctry === 'US' ? 'us' : 'ca', names), fxFor(a.ctry, 1981 + Math.floor(g.t / 12)))}`.slice(0, 1900) }) }).catch(() => {});
+  }
 }
 function discord(g) {
   const rows = g.airlines.filter((a) => !a.dead).sort((x, y) => y.score.idx - x.score.idx).map((a, i) => `${i + 1}. **${a.name}** — index ${Math.round(a.score.idx)}, ${a.fleet.length} aircraft, cash ${money(a.cash)}`);
@@ -196,6 +239,10 @@ app.post(`${G}/host`, auth, withGame, async (req, res) => {
   else if (op === 'approveTrade') { const tr = g.trades.find((x) => x.id === req.body.trade && x.status === 'review'); if (tr) { tr.approved = true; tr.status = 'open'; } }
   else if (op === 'rewind') {
     const snap = await store.get(`snap-${g.id}-${Number(req.body.t)}`); if (!snap) return res.status(404).json({ error: 'No snapshot for that January.' });
+    if (snap.v !== SCHEMA) return res.status(400).json({ error: 'That snapshot was saved by an older version of the game and cannot be restored.' });
+    reconcileWorld(snap);
+    const lost = g.airlines.filter((a) => !a.dead && !snap.airlines.some((b) => b.id === a.id)).map((a) => a.name);
+    if (lost.length && !req.body.confirmLost) return res.status(409).json({ error: `Rewinding removes ${lost.length === 1 ? 'an airline' : `${lost.length} airlines`} founded after that January: ${lost.join(', ')}.`, lost });
     snap.members = g.members; snap.paused = true; snap.nextTickAt = null; games.set(g.id, snap); touch(snap); broadcast(g.id, { type: 'update' }); return res.json({ ok: true });
   } else if (op === 'delete') { games.delete(g.id); await store.del(`game-${g.id}`); return res.json({ ok: true }); }
   else return res.status(400).json({ error: 'Unknown host operation.' });
@@ -211,7 +258,24 @@ setInterval(() => {
 // ---------------- static client ----------------
 const vendor = { 'preact.mjs': 'node_modules/htm/preact/standalone.module.js', 'd3-array.js': 'node_modules/d3-array/dist/d3-array.min.js', 'd3-geo.js': 'node_modules/d3-geo/dist/d3-geo.min.js', 'topojson.js': 'node_modules/topojson-client/dist/topojson-client.min.js',
   'world-110m.json': 'node_modules/world-atlas/countries-110m.json', 'world-50m.json': 'node_modules/world-atlas/countries-50m.json', 'us-states.json': 'node_modules/us-atlas/states-10m.json' };
-app.get('/vendor/:f', (req, res) => { const f = vendor[req.params.f]; if (!f) return res.status(404).end(); res.set('Cache-Control', 'public, max-age=86400'); res.sendFile(path.join(root, f)); });
+const vendorGz = new Map(); // the libraries and the world map are sent compressed (the map alone is 740 KB raw)
+app.get('/vendor/:f', (req, res) => {
+  const f = vendor[req.params.f]; if (!f) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=86400');
+  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return res.sendFile(path.join(root, f));
+  let b = vendorGz.get(f);
+  if (!b) { try { b = zlibV.gzipSync(fsV.readFileSync(path.join(root, f))); vendorGz.set(f, b); } catch { return res.sendFile(path.join(root, f)); } }
+  res.set('Content-Encoding', 'gzip'); res.set('Vary', 'Accept-Encoding'); res.type(path.extname(f) || '.js'); res.send(b);
+});
+app.get(/\.(js|css|json|html)$/, (req, res, next) => { // gzip the client's text assets (the map data alone is ~250 KB)
+  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '') || req.path.startsWith('/api/') || req.path.startsWith('/vendor/')) return next();
+  const file = path.join(root, 'client', path.normalize(req.path).replace(/^([/\\])+/, ''));
+  if (!file.startsWith(path.join(root, 'client'))) return next();
+  fs.readFile(file, (err, buf) => {
+    if (err) return next();
+    zlib.gzip(buf, { level: 6 }, (e2, gz) => { if (e2) return next(); res.set({ 'Content-Type': { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html' }[path.extname(file)] + '; charset=utf-8', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', 'Cache-Control': 'no-cache' }); res.send(gz); });
+  });
+});
 app.use(express.static(path.join(root, 'client'), { maxAge: 0, etag: true }));
 app.get('/healthz', (req, res) => res.json({ ok: true, games: games.size }));
 app.use((req, res) => (req.path.startsWith('/api/') ? res.status(404).json({ error: 'Not found.' }) : res.sendFile(path.join(root, 'client', 'index.html'))));
@@ -222,7 +286,7 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws, req) => {
   const q = new URL(req.url, 'http://x').searchParams;
   const u = tokenUser(q.get('token')), g = games.get(q.get('game'));
-  if (!u || !g) return ws.close();
+  if (!u || !g || !((g.members || []).includes(u.id) || g.host === u.id || airlineOf(g, u.id))) return ws.close();
   const set = sockets.get(g.id) || sockets.set(g.id, new Set()).get(g.id);
   set.add(ws); ws.on('close', () => set.delete(ws)); ws.on('error', () => {});
 });
@@ -231,8 +295,12 @@ async function boot() {
   users = (await store.get('users')) || {};
   for (const k of await store.keys('game-')) {
     const g = await store.get(k); if (!g) continue;
-    if (g.v !== SCHEMA) { console.warn(`game ${g.id} was saved by schema ${g.v} (now ${SCHEMA}); skipping`); continue; }
-    g.busy = false; games.set(g.id, g);
+    // saves from the current schema load as they are; upgradeGame() fills in fields added since. Older schemas are not loadable.
+    if (!(g.v >= 3 && g.v <= SCHEMA)) { console.warn(`game ${g.id} was saved by schema ${g.v} (now ${SCHEMA}); skipping`); continue; }
+    g.v = SCHEMA;
+    g.busy = false; upgradeGame(g);
+    try { for (const a of g.airlines) if (!a.dead) leaseGatesNow(g, a, computeOps(g, a, eventsAt(g, g.t), g.t, { noLimits: true })); } catch (e) { console.warn('gate catch-up skipped for', g.id, e.message); }
+    if (reconcileWorld(g)) console.log(`game ${g.id}: airport list changed since it was saved; caches reset`); games.set(g.id, g); dirty.add(g.id);
   }
   server.listen(PORT, () => console.log(`Bravo Airways v2 on :${PORT} — ${games.size} game(s), ${Object.keys(users).length} account(s)`));
 }

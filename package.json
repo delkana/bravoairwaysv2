@@ -8,7 +8,10 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "sim": "node tools/balance.mjs",
-    "test": "node tools/balance.mjs --quick"
+    "smoke": "node tools/smoke.mjs",
+    "test": "node --test tools/test.mjs",
+    "campaign": "node tools/balance.mjs --years=51 --n=6 --assert",
+    "sweep": "node tools/sweep.mjs ATL,ORD,DFW,DEN,MSP,BOS,SEA,SLC,MIA,YYZ,YVR,YUL trunk,local,startup 4 --assert"
   },
   "engines": {
     "node": ">=22"

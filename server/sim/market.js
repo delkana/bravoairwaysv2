@@ -13,7 +13,8 @@ export const nid = (game, p) => `${p}${(game.seq = (game.seq || 0) + 1).toString
 export function tailNumber(game, air) {
   air.tailSeq = (air.tailSeq || 100) + 1 + ((game.seq || 0) % 3);
   const L = (n) => String.fromCharCode(65 + (n % 26));
-  return air.ctry === 'CA' ? `C-F${L(air.tailSeq)}${L(air.tailSeq * 7)}${L(air.tailSeq * 3 + 5)}` : `N${air.tailSeq}${air.code}`;
+  const n = air.tailSeq * 37 + (air.code.charCodeAt(0) * 26 + air.code.charCodeAt(1)) * 101; // unique per airline sequence
+  return air.ctry === 'CA' ? `C-${air.tailSeq % 2 ? 'F' : 'G'}${L(Math.floor(n / 676))}${L(Math.floor(n / 26))}${L(n)}` : `N${air.tailSeq}${air.code}`;
 }
 
 export function makePlane(game, model, builtT, t, extra = {}) {
@@ -55,7 +56,7 @@ export function addListing(game, model, ageYears, t, opts = {}) {
 export function refreshMarket(game, t) {
   const y = yearOf(t), mk = game.market;
   // expire
-  mk.used = mk.used.filter((L) => L.seller || L.expT > t);
+  mk.used = mk.used.filter((L) => L.seller || L.expT > t || Object.keys(L.offers || {}).length > 0); // never withdrawn while an offer is waiting
   // dumps
   for (const d of dumpsAt(game, t)) {
     game.world.dump = game.world.dump || {};
@@ -103,7 +104,8 @@ export function leadMonths(game, m, t) {
 export function placeOrder(game, air, modelId, qty, finance, t) {
   const m = ac(modelId); const y = yearOf(t);
   if (!m || y < m.from - 3 || y > m.to) return { ok: false, error: 'That type cannot be ordered now.' };
-  qty = clamp(Math.floor(qty), 1, 60);
+  qty = Math.floor(Number(qty)); if (!Number.isFinite(qty) || qty < 1) return { ok: false, error: 'Enter how many aircraft to order.' };
+  qty = clamp(qty, 1, 60);
   if (air.bankrupt && t < air.bankrupt.untilT) return { ok: false, error: 'No new-aircraft orders while in bankruptcy protection.' };
   const launch = y < m.from;
   const price = orderPrice(game, m, t, qty, launch);
@@ -160,8 +162,9 @@ export function resolveOffers(game, t) {
   for (const L of game.market.used) {
     const offers = Object.entries(L.offers || {}).map(([id, o]) => ({ air: byId.get(id), ...o })).filter((o) => o.air && !o.air.dead);
     if (!offers.length || t < (L.firmT ?? 0)) { keep.push(L); continue; }
-    const buys = offers.filter((o) => o.mode === 'buy' && o.amount >= L.ask).map((o) => ({ ...o, r: rngNext(game) }))
-      .filter((o) => o.air.cash + (o.air.revolver.limit - o.air.revolver.drawn) >= o.amount || o.finance === 'loan');
+    const loanFor = (o) => (o.finance === 'loan' ? P.usedLoanPct * Math.min(o.amount, L.value) : 0); // lenders advance against appraised value, not the bid
+    const buys = offers.filter((o) => o.mode === 'buy' && o.amount >= L.ask && Number.isFinite(o.amount)).map((o) => ({ ...o, r: rngNext(game) }))
+      .filter((o) => Math.max(0, o.air.cash) + Math.max(0, o.air.revolver.limit - o.air.revolver.drawn) + loanFor(o) >= o.amount);
     buys.sort((a, b) => b.amount - a.amount || a.r - b.r);
     const leases = offers.filter((o) => o.mode === 'lease' && L.leasable && (o.air.leasedThisYear || 0) < lessorCap(t)).map((o) => ({ ...o, r: rngNext(game) })).sort((a, b) => a.r - b.r);
     const win = buys[0] || leases[0];
@@ -171,7 +174,7 @@ export function resolveOffers(game, t) {
     plane.reg = tailNumber(game, air); if (!air.cfg[plane.model]) air.cfg[plane.model] = air.archetype === 'startup' ? 'dense' : 'std';
     if (win.mode === 'buy') {
       plane.own = 'own'; plane.book = win.amount;
-      if (win.finance === 'loan') takeLoan(game, air, win.amount * 0.75, 96, 'secured', t);
+      if (win.finance === 'loan') takeLoan(game, air, P.usedLoanPct * Math.min(win.amount, L.value), 96, 'secured', t);
       air.cash -= win.amount;
       if (L.seller) {
         const s = byId.get(L.seller);

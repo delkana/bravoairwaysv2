@@ -38,9 +38,24 @@ const AFFINITY = [
   ['YVR', 'r:ASIA', 1.5], ['YVR', 'HNL', 2.5], ['YVR', 'OGG', 3.0], ['YYC', 'OGG', 2.0],
   ['YUL', 'c:FR', 4.0], ['YQB', 'c:FR', 3.0], ['YTO', 'c:GB', 1.5], ['YTO', 'c:IT', 2.0], ['YTO', 'c:PT', 3.0],
   ['YHZ', 'c:GB', 1.6], ['YYT', 'c:GB', 2.0], ['YTO', 'r:CARIB', 1.3], ['YUL', 'r:CARIB', 1.4], ['YUL', 'c:CU', 2.0],
-  ['LAS', 'LAX', 1.5], ['LAS', 'SFO', 1.3], ['ANC', 'SEA', 3.0], ['FAI', 'SEA', 2.5], ['JNU', 'SEA', 4], ['KTN', 'SEA', 4],
-  ['SIT', 'SEA', 4], ['HNL', 'LAX', 1.4], ['HNL', 'SFO', 1.4], ['OGG', 'LAX', 1.3], ['OGG', 'SFO', 1.4], ['OGG', 'SEA', 1.4],
+  ['LAS', 'LAX', 1.5], ['LAS', 'SFO', 1.3], 
+  ['SIT', 'SEA', 14], ['ANC', 'SEA', 14], ['FAI', 'SEA', 10], ['JNU', 'SEA', 22], ['KTN', 'SEA', 16], ['s:AK', 's:AK', 90],
+  ['HNL', 'OGG', 4.2], ['HNL', 'KOA', 6], ['HNL', 'LIH', 6.5], ['HNL', 'ITO', 20], ['HNL', 'MKK', 8], ['HNL', 'LNY', 8], ['OGG', 'MKK', 3], ['OGG', 'LNY', 3],
+  ['SJU', 'STT', 16], ['SJU', 'STX', 22], ['STT', 'STX', 22], ['SJU', 'VQS', 12], ['SJU', 'CPX', 12], ['BOS', 'ACK', 18], ['BOS', 'MVY', 18], ['NYC', 'ACK', 4], ['NYC', 'MVY', 4], ['MIA', 'EYW', 9],
+  ['YVR', 'YYJ', 1.8], ['YVR', 'YQQ', 2], ['YVR', 'YCD', 2], ['YHZ', 'YYT', 18], ['YTO', 'YYT', 2.5], ['YYC', 'YEG', 7.5], ['YTO', 'YOW', 2.2], ['DFW', 'HOU', 3.2], ['SEA', 'PDX', 2.6],
+  ['HNL', 'LAX', 2.4], ['HNL', 'SFO', 2.2], ['OGG', 'LAX', 1.3], ['OGG', 'SFO', 1.4], ['OGG', 'SEA', 1.4],
 ];
+
+// Places no road reaches. Each airport belongs to a "land"; everywhere not listed is the North American mainland.
+// Between two different lands nobody drives, so short flights are not suppressed (inter-island Hawaii, bush Alaska, island towns).
+const LAND = {
+  HNL: 'oahu', OGG: 'maui', JHM: 'maui', HNM: 'maui', KOA: 'bigisland', ITO: 'bigisland', MUE: 'bigisland', LIH: 'kauai', MKK: 'molokai', LNY: 'lanai',
+  ANC: 'akroad', FAI: 'akroad', ENA: 'akroad', HOM: 'akroad', VDZ: 'akroad',
+  SJU: 'pr', BQN: 'pr', PSE: 'pr', MAZ: 'pr', ACK: 'nantucket', MVY: 'vineyard',
+  YYJ: 'vanisl', YQQ: 'vanisl', YCD: 'vanisl', YBL: 'vanisl', YZT: 'vanisl', YYT: 'nfld', YQX: 'nfld', YDF: 'nfld',
+};
+for (const id of ['JNU', 'KTN', 'SIT', 'ADQ', 'BET', 'OME', 'OTZ', 'BRW', 'AKN', 'DLG', 'DUT', 'SCC', 'HNS', 'SGY', 'CDV', 'YAK', 'ADK', 'WRG', 'PSG', 'GST', 'ANI', 'GAL', 'MCG', 'UNK',
+  'VQS', 'CPX', 'STT', 'STX', 'YPW', 'YZP', 'YYR', 'YWK', 'YFB', 'YRT', 'YCB', 'YVQ', 'YUX', 'YZS', 'YRB', 'YBK', 'YHK', 'YGT', 'YIO', 'YTE', 'YXP']) LAND[id] = id;
 
 function build() {
   const airports = AIRPORTS.map((a, idx) => ({ ...a, idx }));
@@ -54,12 +69,12 @@ function build() {
     let m = metroById.get(a.metro);
     if (!m) {
       m = { id: a.metro, idx: metros.length, airports: [], od: 0, g81: a.g81, leis: 0, biz: 0, season: a.season,
-        ctry: a.ctry, region: a.region, lat: 0, lon: 0, eas: false, name: a.city, maxOd: 0 };
+        ctry: a.ctry, region: a.region, sub: a.sub, land: LAND[a.id] || (a.ctry === 'US' || a.ctry === 'CA' ? 'mainland' : a.ctry), lat: 0, lon: 0, eas: false, name: a.city, maxOd: 0 };
       metros.push(m); metroById.set(m.id, m);
     }
     m.airports.push(a.idx); m.od += a.od; m.leis += a.leis * a.od; m.biz += a.biz * a.od;
     m.lat += a.lat * a.od; m.lon += a.lon * a.od;
-    if (a.od > m.maxOd) { m.maxOd = a.od; m.name = a.city; m.season = a.season; }
+    if (a.od > m.maxOd) { m.maxOd = a.od; m.name = a.city; m.season = a.season; m.sub = a.sub; m.land = LAND[a.id] || (a.ctry === 'US' || a.ctry === 'CA' ? 'mainland' : a.ctry); }
     a.metroIdx = m.idx;
   }
   for (const m of metros) {
@@ -86,7 +101,7 @@ function build() {
   const M = metros.length;
   const mdist = new Float32Array(M * M);
   const base = new Float32Array(M * M);
-  const sel = (m, s) => s.startsWith('r:') ? m.region === s.slice(2) : s.startsWith('c:') ? m.ctry === s.slice(2) : m.id === s;
+  const sel = (m, s) => s.startsWith('r:') ? m.region === s.slice(2) : s.startsWith('c:') ? m.ctry === s.slice(2) : s.startsWith('s:') ? m.sub === s.slice(2) && m.home : m.id === s;
   const affinity = (a, b) => {
     let k = 1;
     for (const [s1, s2, mult] of AFFINITY) if ((sel(a, s1) && sel(b, s2)) || (sel(b, s1) && sel(a, s2))) k *= mult;
@@ -104,9 +119,10 @@ function build() {
       const f = a.home ? b : a;
       k *= f.region === 'EUR' ? 1.5 : (f.region === 'CARIB' || f.region === 'MEX') ? 1.7 : 1.1;
     }
-    k *= 1 - 0.6 * a.leis * b.leis; // two leisure destinations rarely pair
+    const water = a.home && b.home && a.land !== b.land;            // no road between them: islands, bush Alaska
+    if (!(water && a.sub === b.sub)) k *= 1 - 0.6 * a.leis * b.leis; // two leisure destinations rarely pair (island-hopping within one state is the exception)
     k *= affinity(a, b);
-    const short = Math.pow(clamp((d - 70) / 330, 0, 1), 1.15); // driving suppresses short haul
+    const short = water ? 1 : Math.pow(clamp((d - 70) / 330, 0, 1), 1.15); // driving suppresses short haul, where there is a road
     // small towns: most of their traffic goes to nearby big cities, which the decay handles
     base[i * M + j] = a.od * b.od * short * Math.pow(d + 250, -0.72) * k;
   }
@@ -128,6 +144,8 @@ function build() {
 }
 
 export const W = build();
+/** changes whenever the airport list changes; saved games use it to drop caches keyed by airport/metro position */
+export const WORLD_SIG = `${W.n}:${W.M}:${W.airports.map((a) => a.id).join('').length}:${W.airports.reduce((h, a) => (h * 31 + a.id.charCodeAt(0) * 7 + a.id.charCodeAt(2)) % 1000003, 7)}`;
 export const HIST = H;
 
 export const ap = (id) => W.apById.get(id);
@@ -192,7 +210,7 @@ export function marketDemand(mi, mj, t) {
 /** average one-way reference fare in nominal dollars for a market distance at time t */
 export function refFare(d, t, canadaDomestic = false) {
   const real = 70 + 0.12 * Math.pow(Math.max(d, 60), 0.96);
-  return real * yieldIdx(t) * cpi(t) * (canadaDomestic ? 1.08 : 1);
+  return real * yieldIdx(t) * cpi(t) * (canadaDomestic ? 1.2 : 1);
 }
 export const REF_LEIS = 0.8, REF_BIZ = 1.6;
 

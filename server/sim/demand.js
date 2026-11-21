@@ -1,9 +1,9 @@
 // Passenger choice and seat allocation for one month.
 // Input: a flat list of operating legs for all airlines. Output: per-leg traffic and revenue, per-market summaries.
 // Every market also contains the non-player "Rest of Industry" (ROI) and a "don't fly" option.
-import { W, marketDemand, refFare, REF_LEIS, REF_BIZ } from './world.js';
+import { W, marketDemand, refFare, REF_LEIS, REF_BIZ, seasonMult } from './world.js';
 import { P } from './params.js';
-import { clamp } from './util.js';
+import { clamp, monthOf } from './util.js';
 
 export const WEEKS = 52 / 12;
 
@@ -75,8 +75,8 @@ export function simulateDemand(legs, airlines, env) {
     const loy = endBonus(A, L.a) + endBonus(A, L.b);
     const prop = L.turboprop ? Math.max(0, L.block - 1) * 0.22 : 0;
     const r = ramp(L);
-    const Vb = qb.biz * lf + - fb.biz * (L.fareB - 1) + alVb[L.al] + Math.log(pa.accB * pb.accB) + loy - prop * 1.3 + (L.premium && L.block > 2.5 ? P.premiumCabinBeta * L.premium : 0);
-    const Vl = qb.leis * lf + - fb.leis * (L.fareL * (A.leisFareBias || 1) - 1) + alVl[L.al] + Math.log(pa.accL * pb.accL) + loy * 0.35 - prop;
+    const Vb = qb.biz * lf + - fb.biz * (L.fareB * (A.bizFareBias || 1) - 1) + (L.comfB || 0) + alVb[L.al] + Math.log(pa.accB * pb.accB) + loy - prop * 1.3 + (L.premium && L.block > 2.5 ? P.premiumCabinBeta * L.premium : 0);
+    const Vl = qb.leis * lf + - fb.leis * (L.fareL * (A.leisFareBias || 1) - 1) + (L.comfL || 0) + alVl[L.al] + Math.log(pa.accL * pb.accL) + loy * 0.35 - prop;
     const cad = isCad(L.a, L.b);
     addIt(pa.metroIdx, pb.metroIdx, L.al, i, -1, Math.exp(Vb) * r, Math.exp(Vl) * r, L.fareB, L.fareL, ref(d, cad), 1, d, cad);
   }
@@ -113,8 +113,8 @@ export function simulateDemand(legs, airlines, env) {
     const prop = ((L1.turboprop ? Math.max(0, L1.block - 1) : 0) + (L2.turboprop ? Math.max(0, L2.block - 1) : 0)) * 0.22;
     const loy = endBonus(A1, x) + endBonus(A2, y);
     const vb = (alVb[al1] + alVb[al2]) / 2, vl = (alVl[al1] + alVl[al2]) / 2;
-    const Vb = qb.biz * lf + - fb.biz * (mB - 1) + vb + Math.log(px.accB * py.accB) + loy - P.connPenalty.biz + adj - P.timeBeta.biz * extra - prop * 1.3;
-    const Vl = qb.leis * lf + - fb.leis * (mL * (A1.leisFareBias || 1) - 1) + vl + Math.log(px.accL * py.accL) + loy * 0.35 - P.connPenalty.leis + adj * 0.6 - P.timeBeta.leis * extra - prop;
+    const Vb = qb.biz * lf + - fb.biz * (mB * (A1.bizFareBias || 1) - 1) + ((L1.comfB || 0) + (L2.comfB || 0)) / 2 + vb + Math.log(px.accB * py.accB) + loy - P.connPenalty.biz + adj - P.timeBeta.biz * extra - prop * 1.3;
+    const Vl = qb.leis * lf + - fb.leis * (mL * (A1.leisFareBias || 1) - 1) + ((L1.comfL || 0) + (L2.comfL || 0)) / 2 + vl + Math.log(px.accL * py.accL) + loy * 0.35 - P.connPenalty.leis + adj * 0.6 - P.timeBeta.leis * extra - prop;
     const r = Math.min(ramp(L1), ramp(L2));
     const cad = isCad(x, y);
     const s1 = Math.sqrt(d1) / (Math.sqrt(d1) + Math.sqrt(d2));
@@ -135,7 +135,7 @@ export function simulateDemand(legs, airlines, env) {
   }
 
   // ---- demand by itinerary ----
-  const nIt = itMk.length, nMk = mkMi.length;
+  const nIt = itMk.length, nMk = mkMi.length, month = monthOf(t);
   const qB = new Float64Array(nIt), qL = new Float64Array(nIt), accB = new Float64Array(nIt), accL = new Float64Array(nIt);
   const mkRealB = new Float64Array(nMk), mkRealL = new Float64Array(nMk), mkRoiB = new Float64Array(nMk), mkRoiL = new Float64Array(nMk);
   const mkRoiPaxB = new Float64Array(nMk), mkRoiPaxL = new Float64Array(nMk), mkRoiFare = new Float64Array(nMk), mkNf = new Float64Array(nMk);
@@ -153,7 +153,9 @@ export function simulateDemand(legs, airlines, env) {
     const noRoi = ma.eas || mb.eas;
     const wnf = noRoi ? P.noFlyEAS : P.noFly;
     if (!noRoi) {
-      const fReal = (dB + dL) / (WEEKS * 2 * P.roiPaxPerFlight);
+      // the industry's timetable is set for the year, not the month: its frequency follows the market's average size, so seasonal peaks and troughs fall on whoever is flying
+      const [ssB, ssL] = seasonMult(mi, mj, month);
+      const fReal = (dB / ssB + dL / ssL) / (WEEKS * 2 * P.roiPaxPerFlight);
       const F = Math.max(fReal, P.roiMinFreq) / 7;
       const nu = clamp(fReal / 14, 0, 1);
       let minL = 9, minB = 9;

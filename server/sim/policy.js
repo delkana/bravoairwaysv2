@@ -28,8 +28,8 @@ export function turnMinutes(air, model, blockH) {
 }
 /** punctuality effect of how much slack the scheduled turns leave (fraction of on-time, about -0.03 .. +0.012) */
 export function turnOntime(air) {
-  const slack = Math.max(0, air.pol.turnNB - TECH_TURN.NB);
-  return -0.032 * Math.exp(-slack / 11) + 0.012 * Math.min(1, slack / 35);
+  const one = (slack) => -0.032 * Math.exp(-Math.max(0, slack) / 11) + 0.012 * Math.min(1, Math.max(0, slack) / 35);
+  return 0.7 * one(air.pol.turnNB - TECH_TURN.NB) + 0.3 * one((air.pol.turnWB - TECH_TURN.WB) / 1.6);
 }
 /** quick turns need more hands on the ramp */
 export const groundFactor = (air) => 1 + 0.12 * clamp((40 - air.pol.turnNB) / 18, 0, 1);
@@ -38,7 +38,7 @@ export const groundFactor = (air) => 1 + 0.12 * clamp((40 - air.pol.turnNB) / 18
 export function serviceScore(air) {
   const p = air.pol.product;
   const meals = 1.3 * clamp(1 - (p.mealHrs - 1) / 4.5, 0, 1);
-  return clamp(1.2 + meals + (p.drinks ? 0.4 : 0) + (p.crew - 1) * 1.4 + 0.3 * (p.ife || 0) - (air.pol.bagFee || 0) / 150, 1, 5);
+  return clamp(1.2 + meals + (p.drinks ? 0.4 : 0) + Math.sqrt(Math.max(0, p.crew - 1)) * 0.75 + 0.3 * (p.ife || 0) - (air.pol.bagFee || 0) / 60, 1, 5);
 }
 /** onboard product cost per passenger for a flight of blockH hours (2020 dollars) */
 export function serviceCost(air, blockH) {
@@ -57,17 +57,26 @@ export const leisureBonus = (air) => 0.12 * (1 - air.pol.restrict);
 export const distFactor = (air) => 0.6 + 0.4 * air.pol.restrict; // simple fares sell direct; complex fares need agents and systems
 
 /** maintenance spend */
-export const maintReliab = (air) => clamp((air.pol.maintPct - 1) * 0.12, -0.03, 0.025);
-export const maintIncident = (air) => Math.exp(-4 * (air.pol.maintPct - 1));
+export const maintReliab = (air) => (air.pol.maintPct < 1 ? (air.pol.maintPct - 1) * 0.3 : (air.pol.maintPct - 1) * 0.1); // 80% costs 6 pts of on-time; 125% buys 2.5
+export const maintCompletion = (air) => Math.min(0, (air.pol.maintPct - 1) * 0.12);                                   // and cancels flights
+export const maintIncident = (air) => Math.exp(-7 * (air.pol.maintPct - 1));
 export const maintResale = (air) => 1 + (air.pol.maintPct - 1) * 0.3;
 
 /** loyalty programme */
 export const ffpPull = (air) => 1.45 * (1 - Math.exp(-(air.pol.ffpPct || 0) / 0.015));
-export const ffpAward = (air) => (air.pol.ffpPct || 0) * 2.2; // share of seats taken by award travel
+export const ffpAward = (air) => (air.pol.ffpPct || 0) * 1.4; // share of seats taken by award travel
 
 /** bag fees */
-export const bagRevenue = (air) => (air.pol.bagFee || 0) * 0.55;        // per passenger, 2020 dollars
-export const bagBias = (air) => 1 + (air.pol.bagFee || 0) * 0.0037;     // how much dearer the fare looks to a leisure traveller
+/** before bag fees became the norm (2008), charging one looked like a price rise and an insult */
+const yOfT = (t) => 1981 + Math.floor((t ?? 400) / 12);
+export const bagEra = (t) => { const y = yOfT(t); return y >= 2010 ? 1 : y <= 2004 ? 4 : 4 - 3 * ((y - 2004) / 6); };
+/** what the rest of the industry charges for a checked bag (2020 dollars): nothing until 2008, then it becomes the norm */
+export const bagNorm = (t) => { const y = yOfT(t); return y < 2008 ? 0 : y < 2010 ? 12.5 * (y - 2007) : y < 2020 ? 25 + 0.5 * (y - 2010) : Math.min(35, 30 + 0.5 * (y - 2020)); };
+export const bagRevenue = (air) => (air.pol.bagFee || 0) * 0.45;                              // per passenger, 2020 dollars
+// travellers compare your fee with what everyone else charges: above the norm your fares look dearer, below it ("bags fly free") cheaper
+const bagGap = (air, t, k) => { const gap = (air.pol.bagFee || 0) - bagNorm(t); return 1 + (gap >= 0 ? gap * k * bagEra(t) : gap * k * 0.6); };
+export const bagBias = (air, t) => bagGap(air, t, 0.0045);                                     // how much dearer the fare looks to a leisure traveller
+export const bagBiasBiz = (air, t) => bagGap(air, t, 0.0018);                                  // ... and to a business traveller
 
 /** lounge quality at a station: 0..1 = how well its size fits the premium traffic it must hold */
 export function loungeFit(st) {

@@ -5,17 +5,17 @@ export const P = {
   potential: 1.15,          // potential demand vs realised real-world traffic
   noFly: 0.6, noFlyEAS: 1.2, // attractiveness of "don't fly / drive"
   roiPaxPerFlight: 95, roiMinFreq: 3, roiMatchFloor: 0.85,
-  roiErodeMonths: 24, roiPaxShareFull: 0.8, roiIntlFloor: 0.4, roiReentryFrom: 1.15, roiReentrySpan: 0.4, roiReentryMax: 0.8, roiHubMult: 1.6, roiHubCap: 0.85, roiHubMinDeps: 40,
+  roiErodeMonths: 24, roiDrift: 0.07, roiDeadband: 0.1, roiPaxShareFull: 0.8, roiIntlFloor: 0.4, roiReentryFrom: 1.15, roiReentrySpan: 0.4, roiReentryMax: 0.8, roiHubMult: 1.6, roiHubCap: 0.85, roiHubMinDeps: 40,
   marketKappa: { biz: 0.9, leis: 1.6 }, // market size x exp(-kappa * (average fare / reference - 1)): elasticity rises with price
   allianceBeyond: 0.32,
   fareBeta: { biz: 1.25, leis: 3.0 },  // utility = -beta * (fare / reference): linear, so elasticity rises with price
   freqBeta: { biz: 1.15, leis: 0.95 },
-  connPenalty: { biz: 1.35, leis: 0.75 },
+  connPenalty: { biz: 1.8, leis: 1.3 },  // a one-stop itinerary is worth about a sixth (business) or a quarter (leisure) of a nonstop at the same frequency
   timeBeta: { biz: 0.22, leis: 0.1 },     // per extra hour vs fastest possible
   repBeta: { biz: 0.012, leis: 0.007 },    // per reputation point vs 50
   serviceBeta: { biz: 0.11, leis: 0.035 }, // per service level vs 3
   ontimeBeta: { biz: 1.6, leis: 0.5 },     // per unit on-time vs 0.8
-  loyaltyBeta: 1.1,         // × ffp strength × share of departures in home metro (biz only; leis ×0.35)
+  loyaltyBeta: 1.6,         // × ffp strength × share of departures in home metro (biz only; leis ×0.35)
   loungeBeta: 0.07,         // per lounge level at an endpoint (biz)
   premiumCabinBeta: 0.12,   // biz bonus for having a premium cabin on flights > 2.5 h
   rampMonths: 4, rampStart: 0.6,
@@ -26,7 +26,7 @@ export const P = {
 
   // ---- world size by player count ----
   hUS: (n) => Math.min(1, 0.18 + 0.09 * n),
-  hCA: (n) => Math.min(1, 0.35 + 0.22 * n),
+  hCA: (n) => Math.min(1, 0.6 + 0.18 * n),
   capScale: (n) => Math.min(1, 0.16 + 0.085 * n),
   hShareBase: 0.2, hShareSlope: 1.4, // the industry cap also lifts as players carry more of the real traffic
 
@@ -43,30 +43,39 @@ export const P = {
 
   // ---- operating policies ----
   archetypes: {
-    trunk: { label: 'Trunk carrier', blurb: 'An established full-service airline: a big hub, widebodies, loyal business travellers — and 1970s costs and debt.',
-      turn: 'std', wage: 1.15, union: true, rep: 60, struct: 'complex', service: 3, cash: 80e6, revolver: 60e6, debtRate: 0.095, gates: 20 },
-    local: { label: 'Local-service carrier', blurb: 'A regional jet operator with a modest hub, moderate costs and room to grow in either direction.',
-      turn: 'quick', wage: 1.03, union: true, rep: 50, struct: 'medium', service: 3, cash: 25e6, revolver: 20e6, debtRate: 0.11, gates: 8 },
-    startup: { label: 'Startup', blurb: 'Three leased 737s, cheap non-union labor, fast turns and simple low fares. Small, nimble, fragile.',
+    trunk: { label: 'Trunk carrier', blurb: 'An established full-service airline: about fifteen jets including widebodies, loyal business travellers — and 1970s costs and debt.',
+      turn: 'std', wage: 1.08, union: true, rep: 60, struct: 'complex', service: 3, cash: 42e6, revolver: 30e6, debtRate: 0.095, gates: 12 },
+    local: { label: 'Local-service carrier', blurb: 'A small jet operator: about eight aircraft, moderate costs and room to grow in either direction.',
+      turn: 'quick', wage: 1.03, union: true, rep: 50, struct: 'medium', service: 3, cash: 16e6, revolver: 10e6, debtRate: 0.11, gates: 6 },
+    startup: { label: 'Startup', blurb: 'Two to four leased jets, cheap non-union labor, fast turns and simple low fares. Small, nimble, fragile.',
       turn: 'fast', wage: 0.74, union: false, rep: 42, struct: 'simple', service: 2, cash: 18e6, revolver: 5e6, debtRate: 0, gates: 2 },
   },
   // starting fleets for a 1981 founding: [model, count, youngest age, oldest age]
   fleetPresets: {
+    // about fifteen aircraft. Measured: adding elderly aircraft on top made every trunk start worse (they sat idle or flew at a loss)
     trunk: [
-      { id: 'boeing', label: 'Boeing fleet', blurb: '727s for the trunk routes, 737s for the thin ones, and four early 747s: huge, thirsty, three in the cockpit.', fleet: [['B722', 20, 4, 11], ['B732', 8, 3, 10], ['B741', 4, 8, 11]] },
-      { id: 'douglas', label: 'Douglas fleet', blurb: 'DC-9s in two sizes and ten DC-10s. One manufacturer, flexible gauge, a lot of widebody seats to fill.', fleet: [['DC93', 12, 7, 13], ['DC95', 8, 3, 6], ['DC101', 6, 5, 9], ['DC103', 4, 3, 8]] },
-      { id: 'tristar', label: '727s and TriStars', blurb: 'A big 727 fleet, older 727-100s for short hops, and L-1011s for the dense routes.', fleet: [['B722', 18, 4, 11], ['B721', 8, 12, 16], ['L101', 7, 4, 8]] },
-      { id: 'airbus', label: 'Early Airbus adopter', blurb: 'A300 twins sip fuel but cannot cross oceans yet; 727s and DC-9s do the rest.', fleet: [['B722', 16, 4, 11], ['DC93', 8, 7, 13], ['A30B', 7, 1, 4]] },
+      { id: 'airbus', label: 'Early Airbus adopter', blurb: 'A300 twins sip fuel but cannot cross oceans yet; 727s and DC-9s do the rest.', fleet: [['B722', 7, 4, 11], ['DC93', 4, 7, 13], ['A30B', 3, 1, 4]] },
+      { id: 'modern', label: 'New-generation fleet', blurb: 'Four factory-fresh MD-80s, DC-9s, a few 727s and two DC-10s. Lower fuel bills and fewer widebody seats to fill.', fleet: [['MD82', 4, 0, 1], ['DC93', 6, 7, 13], ['B722', 3, 4, 11], ['DC101', 2, 5, 9]] },
+      { id: 'boeing', label: 'Boeing fleet', blurb: '727s for the trunk routes, 737s for the thin ones, and one early 747: huge, thirsty, three in the cockpit.', fleet: [['B722', 9, 4, 11], ['B732', 5, 3, 10], ['B741', 1, 8, 11]] },
+      { id: 'douglas', label: 'Douglas fleet', blurb: 'DC-9s in two sizes and five DC-10s. One manufacturer, flexible gauge, a lot of widebody seats to fill.', fleet: [['DC93', 6, 7, 13], ['DC95', 4, 3, 6], ['DC101', 3, 5, 9], ['DC103', 2, 3, 8]] },
+      { id: 'tristar', label: '727s and TriStars', blurb: 'A big 727 fleet, older 727-100s for short hops, and L-1011s for the dense routes.', fleet: [['B722', 8, 4, 11], ['B721', 4, 12, 16], ['L101', 3, 4, 8]] },
+      { id: 'longhaul', label: 'Long-range TriStars', blurb: 'Three nearly new L-1011-500s that can cross oceans, with 727s and 737s at home. Built for a city with overseas traffic, and carrying the debt of new widebodies.', fleet: [['B722', 8, 4, 11], ['B732', 4, 3, 10], ['L105', 3, 0, 2]] },
     ],
     local: [
-      { id: 'dc9', label: 'DC-9 operator', blurb: 'Sixteen DC-9s, some of them the short early model. Simple, sturdy, common.', fleet: [['DC93', 12, 6, 13], ['DC91', 4, 13, 15]] },
-      { id: 'b737', label: '737 operator', blurb: 'Fourteen 737-200s: two-pilot cockpits and a little more range than the DC-9.', fleet: [['B732', 14, 3, 11]] },
-      { id: 'smalljets', label: 'Small-jet mix', blurb: 'Fokker F28s for thin routes plus DC-9s: cheap to fill, two families to support.', fleet: [['F284', 10, 3, 8], ['DC93', 7, 6, 13]] },
+      { id: 'dc9', label: 'DC-9 operator', blurb: 'Eight DC-9s, two of them the short early model. Simple, sturdy, common.', fleet: [['DC93', 6, 6, 13], ['DC91', 2, 13, 15]] },
+      { id: 'b737', label: '737 operator', blurb: 'Seven 737-200s: two-pilot cockpits and a little more range than the DC-9.', fleet: [['B732', 7, 3, 11]] },
+      { id: 'smalljets', label: 'Small-jet mix', blurb: 'Fokker F28s for thin routes plus DC-9s: cheap to fill, two families to support.', fleet: [['F284', 5, 2, 5], ['DC93', 4, 6, 13]] },
+      { id: 'oneeleven', label: 'One-Eleven operator', blurb: 'Nine BAC One-Elevens: paid for and cheap to buy more of, but noisy, short-legged and about to go out of production.', fleet: [['BA11', 9, 6, 13]] },
+      { id: 'b727', label: '727 hand-me-downs', blurb: 'Six elderly 727-100s bought from a trunk: range and seats for longer routes, three in the cockpit and a thirst to match.', fleet: [['B721', 6, 12, 17]] },
+      { id: 'fokker737', label: '737s and Fokkers', blurb: 'Four 737-200s for the main routes and five F28s for the thin ones.', fleet: [['B732', 4, 3, 11], ['F284', 5, 2, 5]] },
     ],
     startup: [
       { id: 'b737', label: 'Three leased 737-200s', blurb: 'The classic low-fare starter kit.', fleet: [['B732', 3, 6, 11]] },
-      { id: 'dc9', label: 'Five leased DC-9-10s', blurb: 'Old, small and cheap to rent: more aircraft, fewer seats each.', fleet: [['DC91', 5, 13, 15]] },
-      { id: 'b727', label: 'Two leased 727-200s', blurb: 'Big for a startup. Go after dense routes or go home.', fleet: [['B722', 2, 6, 11]] },
+      { id: 'dc9', label: 'Four leased DC-9-10s', blurb: 'Old, small and cheap to rent: more aircraft, fewer seats each.', fleet: [['DC91', 4, 13, 15]] },
+      { id: 'b727', label: 'Two leased 727-200s', blurb: 'Hard mode: big aircraft for a newcomer. Only dense routes will fill them.', fleet: [['B722', 2, 6, 11]] },
+      { id: 'f28', label: 'Four leased F28s', blurb: 'Small jets for thin routes nobody else wants. Short range, few seats, easy to fill.', fleet: [['F284', 4, 2, 5]] },
+      { id: 'b721', label: 'Three leased 727-100s', blurb: 'Elderly trijets at bargain rents: they reach across the country, with three crew and a heavy fuel bill.', fleet: [['B721', 3, 12, 17]] },
+      { id: 'oneeleven', label: 'Four leased One-Elevens', blurb: 'British short-haul jets nobody is queuing for: the cheapest hundred seats you can rent.', fleet: [['BA11', 4, 8, 13]] },
     ],
   },
   premiumGens: [null, { label: 'Recliners', from: 1981 }, { label: 'Sleeper seats', from: 1989 }, { label: 'Lie-flat beds', from: 2000 }, { label: 'Suites', from: 2012 }],
@@ -93,6 +102,8 @@ export const P = {
   restructureMonths: 12, restructurePctRev: 0.03,
 
   // ---- unit costs (2020 $) ----
+  productivity: [[1981, 1.0], [1990, 0.98], [2000, 0.91], [2004, 0.73], [2010, 0.62], [2020, 0.58], [2031, 0.56]], // real non-fuel unit cost index
+  denseBiz: 0.3, denseLeis: 0.07, noPremiumBiz: 0.1, // comfort: tight pitch and no premium cabin cost you travellers, business ones most
   cockpitBase: 440, cockpitPerSeat: 2.9, cockpit3: 1.38,
   cabinPerHr: 68, seatsPerFA: 42,
   maintPerHr: 880, smallFamily: 5, smallFamilyMaint: 1.25, heavyCheckPct: 0.045, heavyCheckMonths: [72, 96],
@@ -113,7 +124,7 @@ export const P = {
   depositPct: 0.15, launchDiscount: 0.2,
   volumeDisc: [[40, 0.14], [20, 0.11], [10, 0.08], [5, 0.04]],
   leaseDeprec: 0.005, leaseMargin: 0.015, leaseDepositMonths: 3, leaseEarlyMonths: 6,
-  dealerHaircut: 0.88, saleLeaseback: 0.90, usedLoanPct: 0.75, refiPct: 0.6, refiFee: 0.02, cashYieldSpread: 0.02,
+  dealerHaircut: 0.88, saleLeaseback: 0.90, usedLoanPct: 0.75, refiPct: 0.6, refiFee: 0.02, cashYieldSpread: 0.045,
   usefulLife: 30, scrapPct: 0.04,
   hushkitPct: 0.06, reconfigPct: 0.012,
 
@@ -135,7 +146,7 @@ export const P = {
   ],
 
   // ---- regional ----
-  regionalOwnedDisc: 0.88, regionalOwnedSetup: 12e6, regionalOwnedFixed: 260e3, regionalMargin: 1.0,
+  regionalOwnedDisc: 0.88, regionalOwnedSetup: 12e6, regionalOwnedFixed: 260e3, regionalMargin: 0.78, // the regional partner flies at cost less this: thin spokes that feed a hub can pay
 
   // ---- commercial ----
   ffp: { low: { cost: 0.008, pull: 0.5 }, med: { cost: 0.018, pull: 1.0 }, high: { cost: 0.032, pull: 1.45 } },

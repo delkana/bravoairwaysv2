@@ -5,12 +5,13 @@ import { clamp, yearOf, annualAt } from './util.js';
 import { lineCost, aircraftValue } from './econ.js';
 import { WEEKS } from './demand.js';
 import { bagRevenue, distFactor, turnMinutes } from './policy.js';
+import { prodIdx } from './econ.js';
 import { cabinDemand } from './cabins.js';
 
 export const fuelAdjOf = (game, t) => 1 + 0.15 * clamp(game.world.fuel / annualAt(HIST.FUEL, t) - 1, -0.5, 1);
 
 export function makeCtx(game, air, ev, t) {
-  const cb = { cpi: cpi(t), wage: wageIdx(t), fuelPrice: game.world.fuel, shortage: pilotShortage(t), security: ev.security, fuelAdj: fuelAdjOf(game, t) };
+  const cb = { cpi: cpi(t) * prodIdx(t), cpiRaw: cpi(t), wage: wageIdx(t), fuelPrice: game.world.fuel, shortage: pilotShortage(t), security: ev.security, fuelAdj: fuelAdjOf(game, t) };
   if (air.ctry === 'CA') cb.fuelPrice *= P.canadaFuel;
   let fuelEff = cb.fuelPrice;
   if (air.pol.hedge && t < air.pol.hedge.untilT) fuelEff = air.pol.hedge.pct * air.pol.hedge.price + (1 - air.pol.hedge.pct) * cb.fuelPrice;
@@ -30,7 +31,7 @@ export function makeCtx(game, air, ev, t) {
     for (const end of [r.a, r.b]) { const st = air.stations[end]; if (st?.type === 'hub' && st.bankT?.length) f += ((st.bankT.length <= 4 ? P.hub.bankLaborPeaky : P.hub.bankLabor) - 1) / 2; }
     return f;
   };
-  const anc = { perPax: bagRevenue(air) };
+  const anc = { perPax: bagRevenue(air) / prodIdx(t) };
   return { ...cb, fuelEff, avgAge, hushShare, cnt, ownCost, famCount, fleetAge, stationLabor, anc, comm: (commission(t) + (P.salesPct[0] + (P.salesPct[1] - P.salesPct[0]) * clamp((yearOf(t) - P.salesYears[0]) / (P.salesYears[1] - P.salesYears[0]), 0, 1)) * (0.5 + 0.5 * air.labor.staff.wage)) * distFactor(air), premGen: air.pol.premiumGen || 1 };
 }
 
@@ -51,7 +52,7 @@ export function rowEconomics(game, air, row, ctx, t) {
     const f = Math.min(1, seatsC / Math.max(1, wantB + wantL));
     const b = wantB * f, l = wantL * f;
     leftB -= b; leftL -= l; cabPax[k] = Math.round(b + l); premPax += b + l;
-    prem += (b * r.pB + l * r.pL) * cd[k].premium * rf;
+    prem += (b * row.leg.pB + l * row.leg.pL) * cd[k].premium * rf;
   }
   const ancRev = pax * ctx.anc.perPax * c;
   let cargo = 0, own = 0, bh = 0, regBH = 0, fuelGal = 0;

@@ -48,22 +48,25 @@ const COUNTRIES = {
   AW: ['CARIB', 'Aruba'], BB: ['CARIB', 'Barbados'], SX: ['CARIB', 'Sint Maarten', 'Netherlands Antilles'],
   KY: ['CARIB', 'Cayman Islands'], BM: ['CARIB', 'Bermuda'], TT: ['CARIB', 'Trinidad and Tobago'],
   TC: ['CARIB', 'Turks and Caicos Islands'],
+  HT: ['CARIB', 'Haiti'], AG: ['CARIB', 'Antigua and Barbuda'], LC: ['CARIB', 'Saint Lucia'],
+  CW: ['CARIB', 'Curacao', 'Netherlands Antilles'],
   PA: ['CAM', 'Panama'], CR: ['CAM', 'Costa Rica'], GT: ['CAM', 'Guatemala'], SV: ['CAM', 'El Salvador'],
-  HN: ['CAM', 'Honduras'], BZ: ['CAM', 'Belize'],
+  HN: ['CAM', 'Honduras'], BZ: ['CAM', 'Belize'], NI: ['CAM', 'Nicaragua'],
   CO: ['SAM', 'Colombia'], VE: ['SAM', 'Venezuela'], EC: ['SAM', 'Ecuador'], PE: ['SAM', 'Peru'], CL: ['SAM', 'Chile'],
-  AR: ['SAM', 'Argentina'], BR: ['SAM', 'Brazil'],
+  AR: ['SAM', 'Argentina'], BR: ['SAM', 'Brazil'], UY: ['SAM', 'Uruguay'], GY: ['SAM', 'Guyana'],
   GB: ['EUR', 'United Kingdom'], IE: ['EUR', 'Ireland'], FR: ['EUR', 'France'], NL: ['EUR', 'Netherlands'],
   BE: ['EUR', 'Belgium'], DE: ['EUR', 'Germany'], CH: ['EUR', 'Switzerland'], AT: ['EUR', 'Austria'],
   ES: ['EUR', 'Spain'], PT: ['EUR', 'Portugal'], IT: ['EUR', 'Italy'], GR: ['EUR', 'Greece'], TR: ['EUR', 'Turkey'],
   DK: ['EUR', 'Denmark'], SE: ['EUR', 'Sweden'], NO: ['EUR', 'Norway'], IS: ['EUR', 'Iceland'], PL: ['EUR', 'Poland'],
-  RU: ['EUR', 'Russia'],
+  RU: ['EUR', 'Russia'], CZ: ['EUR', 'Czech Republic'], FI: ['EUR', 'Finland'],
   IL: ['MEA', 'Israel'], AE: ['MEA', 'United Arab Emirates'], QA: ['MEA', 'Qatar'], EG: ['MEA', 'Egypt'],
   MA: ['MEA', 'Morocco'], NG: ['MEA', 'Nigeria'], ET: ['MEA', 'Ethiopia'], KE: ['MEA', 'Kenya'],
-  ZA: ['MEA', 'South Africa'],
+  ZA: ['MEA', 'South Africa'], SA: ['MEA', 'Saudi Arabia'], JO: ['MEA', 'Jordan'], GH: ['MEA', 'Ghana'],
   JP: ['ASIA', 'Japan'], KR: ['ASIA', 'South Korea'], CN: ['ASIA', 'China'], HK: ['ASIA', 'Hong Kong'],
   TW: ['ASIA', 'Taiwan'], PH: ['ASIA', 'Philippines'], SG: ['ASIA', 'Singapore'], TH: ['ASIA', 'Thailand'],
-  IN: ['ASIA', 'India'],
+  IN: ['ASIA', 'India'], VN: ['ASIA', 'Vietnam'],
   AU: ['OCE', 'Australia'], NZ: ['OCE', 'New Zealand'], PF: ['OCE', 'French Polynesia'], FJ: ['OCE', 'Fiji'],
+  CK: ['OCE', 'Cook Islands'],
 };
 // US territories: which OpenFlights country name each `sub` must resolve to.
 const US_TERRITORY_COUNTRY = { PR: 'Puerto Rico', VI: 'Virgin Islands', GU: 'Guam' };
@@ -277,7 +280,7 @@ const usG81 = sum(us, (a) => a.od * a.g81) / usOd;
 if (usOd < 1200 || usOd > 1700) err('US', `US od total ${usOd.toFixed(1)}M is far outside the plausible 1,350-1,600M band`);
 else if (usOd < 1350 || usOd > 1600) warn(`US od total ${usOd.toFixed(1)}M is outside the expected 1,350-1,600M band`);
 if (usG81 < 0.27 || usG81 > 0.35) warn(`US od-weighted g81 is ${usG81.toFixed(3)} (system average should be about 0.31)`);
-if (out.length < 300 || out.length > 360) warn(`airport count ${out.length} is outside the 300-360 target`);
+if (out.length < 560 || out.length > 640) warn(`airport count ${out.length} is outside the 560-640 target`);
 
 // ------------------------------------------------------------------------------------
 // Report
@@ -338,3 +341,6 @@ if (warnings.length) { console.log('\nWarnings:'); for (const w of warnings) con
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, '[\n' + out.map((a) => '  ' + JSON.stringify(a)).join(',\n') + '\n]\n');
 console.log(`\nWrote ${out.length} airports to ${path.relative(path.join(HERE, '..'), OUT)}`);
+
+// ICAO codes are joined in a second pass
+await import('./add_icao.mjs');

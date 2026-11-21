@@ -1,12 +1,13 @@
 // What-if simulation, route planner estimates and network suggestions.
 import { W, ap, ac, marketDemand, refFare, REF_LEIS, REF_BIZ, regionalType, REGIONAL_CLASSES } from './world.js';
 import { P } from './params.js';
+import { canAddRoundTrip } from './sched.js';
 import { clamp, yearOf, NM_PER_MI } from './util.js';
 import { eventsAt } from './events.js';
 import { simulateDemand, WEEKS } from './demand.js';
 import { computeOps, buildDemandInputs, rmAt } from './ops.js';
 import { makeCtx, rowEconomics, fuelAdjOf } from './routecalc.js';
-import { routeLegal, aircraftFits } from './rules.js';
+import { routeLegal, aircraftFits, slotControlled } from './rules.js';
 
 /** Run operations + demand for the current state without changing anything. `swap` replaces one airline object. */
 export function simAll(game, { only = null, swap = null, noLimits = false, t = game.t, ev = null } = {}) {
@@ -39,18 +40,19 @@ const cloneAir = (air) => ({ ...air, routes: air.routes.map((r) => ({ ...r, reg:
  * Planner: estimate the effect of adding/changing a route. change = { a, b, lines:[{model,freq}], pL?, pB?, routeId? }
  * Returns before/after for the route and the network.
  */
-export function planRoute(game, air, change) {
+export function planRoute(game, air, change, shared = null) {
   const t = game.t;
   const legal = routeLegal(air.ctry, change.a, change.b, t);
   if (!legal.ok) return { ok: false, error: legal.reason };
-  const base = simAll(game);
   const ai = game.airlines.findIndex((a) => a.id === air.id);
-  const before = airlineContribution(game, air, base.opsByAir[ai], base.ev, t);
+  // the "before" picture is the same for every idea evaluated in one go
+  let before = shared?.before;
+  if (!before) { const base = simAll(game); before = airlineContribution(game, air, base.opsByAir[ai], base.ev, t); if (shared) shared.before = before; }
   const cl = cloneAir(air);
   let r = change.routeId ? cl.routes.find((x) => x.id === change.routeId) : cl.routes.find((x) => (x.a === change.a && x.b === change.b) || (x.a === change.b && x.b === change.a));
   const isNew = !r;
   if (!r) { r = { id: '_plan', a: change.a, b: change.b, reg: [], pL: 1, pB: 1, auto: true, openT: t - 99, goodwill: true, hist: [], stat: null }; cl.routes.push(r); }
-  r.plan = change.lines.map((l) => ({ model: l.model, freq: Math.max(0, Math.round(l.freq)) })); // flights added on top of what already flies
+  r.plan = (Array.isArray(change.lines) ? change.lines : []).slice(0, 8).map((l) => ({ model: String(l?.model || ''), freq: Math.min(140, Math.max(0, Math.round(Number(l?.freq)) || 0)) })); // flights added on top of what already flies (bounded: each is simulated)
   if (change.pL) r.pL = change.pL; if (change.pB) r.pB = change.pB;
   r.d = undefined;
   for (const end of [change.a, change.b]) if (!cl.stations[end]) cl.stations[end] = { type: 'station', gates: 0 };
@@ -83,6 +85,7 @@ export function marketInfo(game, aId, bId) {
   const mi = Math.min(pa.metroIdx, pb.metroIdx), mj = Math.max(pa.metroIdx, pb.metroIdx);
   const [b, l] = marketDemand(mi, mj, game.t);
   const d = W.dist[pa.idx * W.n + pb.idx];
+  if (!game._markets) { try { game._markets = simAll(game).res.markets; } catch { /* no picture yet */ } } // after a restart, rebuild the market picture
   const mk = game._markets?.get(mi * W.M + mj);
   const live = game.airlines;
   return { a: aId, b: bId, d, realB: Math.round(b), realL: Math.round(l), refL: refFare(d, game.t) * REF_LEIS, refB: refFare(d, game.t) * REF_BIZ,
@@ -93,16 +96,42 @@ export function marketInfo(game, aId, bId) {
 /** Ranked suggestions for one airline: frequency changes, gauge, cuts, and new-route candidates from hubs. */
 export function suggestions(game, air, maxNew = 8) {
   const t = game.t, out = [];
+  maxNew = Math.min(maxNew, 8);
+  const stamp = `${t}|${maxNew}|${air.routes.length}|${air.fleet.length}|${air.fleet.reduce((n, p) => n + (p.chain?.length || 0), 0)}`;
+  if (air._sugg?.stamp === stamp) return air._sugg.items;
+  const shared = {};
   const cap = rmAt(t).lf;
+  // room at each airport for one more daily round trip: slots, bilateral rights, gates (held or free at the airport)
+  const ops0 = computeOps(game, air, eventsAt(game, t), t, { noLimits: true });
+  const room = (r) => {
+    for (const end of [r.a, r.b]) {
+      const a = ap(end);
+      if ((a.ctry === 'US' || a.ctry === 'CA') && slotControlled(a, t) && (ops0.deps.raw[end] || 0) + 1 > (air.slots[end] || 0)) return `needs a slot at ${end}`;
+      if (r.rightsAt === end && (ops0.deps.raw[end] || 0) + 1 > (air.rights[end] || 0)) return `needs bilateral rights at ${end}`;
+    }
+    return null;
+  };
+  // can any aircraft take one more round trip on this route? An idle one that fits settles it at once; otherwise the timetables are tried (a few routes per pass: it is not cheap)
+  const idleFit = air.fleet.filter((p) => p.status === 'active' && !(p.chain || []).length);
+  const idleCount = {}; for (const p of idleFit) idleCount[p.model] = (idleCount[p.model] || 0) + 1;
+  let trials = 0;
+  const canFly = (r) => {
+    if (idleFit.some((p) => idleCount[p.model] > (air.spareTarget?.[p.model] || 0) && aircraftFits(p.model, r.a, r.b, t, p.hush, air.ctry).ok)) return true;
+    if (trials++ >= 4) return false;
+    return canAddRoundTrip(game, air, r);
+  };
   for (const r of air.routes) {
     const s = r.stat; if (!s || r.hist.length < 4) continue;
     const lf = (r.hist.at(-1).lf + r.hist.at(-2).lf + r.hist.at(-3).lf) / 3;
     const profit3 = (r.hist.at(-1).profit + r.hist.at(-2).profit + r.hist.at(-3).profit) / 3;
     const name = `${r.a}–${r.b}`;
     const freq = s.freq || 0;
-    if (lf > cap * 0.95 && s.dmd > s.cap * 1.05) out.push({ kind: 'add', routeId: r.id, title: `Add a daily flight on ${name}`, why: `Load factor ${Math.round(lf * 100)}% with ${Math.round((s.dmd / Math.max(1, s.cap) - 1) * 100)}% of demand turned away.`, value: profit3 / Math.max(1, freq / 7) * 0.6, apply: { type: 'routeFreq', routeId: r.id, delta: 7 } });
-    else if (profit3 < 0 && lf < cap * 0.6 && freq > 7) out.push({ kind: 'cut', routeId: r.id, title: `Cut a daily flight on ${name}`, why: `Losing ${Math.round(-profit3 / 1000)}K a month at ${Math.round(lf * 100)}% load factor.`, value: -profit3 / Math.max(1, freq / 7) * 0.7, apply: { type: 'routeFreq', routeId: r.id, delta: -7 } });
-    else if (profit3 < 0 && lf < cap * 0.5 && freq <= 7 && r.hist.length >= 8) out.push({ kind: 'drop', routeId: r.id, title: `Drop ${name}`, why: `Lost money for months (${Math.round(-profit3 / 1000)}K/month at ${Math.round(lf * 100)}%).`, value: -profit3, apply: { type: 'routeClose', routeId: r.id } });
+    const blocked = room(r);
+    if (lf > cap * 0.95 && s.dmd > s.cap * 1.05 && blocked) out.push({ kind: 'limit', routeId: r.id, title: `${name} is turning passengers away`, why: `Load factor ${Math.round(lf * 100)}%, but another flight ${blocked}. Slots and rights are sold on the docket or by other airlines.`, value: profit3 / Math.max(1, freq / 7) * 0.3, go: ['industry', 'docket'] });
+    else if (lf > cap * 0.95 && s.dmd > s.cap * 1.05 && !canFly(r)) out.push({ kind: 'limit', routeId: r.id, title: `${name} is turning passengers away`, why: `Load factor ${Math.round(lf * 100)}%, but no aircraft that can fly it has room in its day. An idle aircraft, a faster turn or a larger type would carry them.`, value: profit3 / Math.max(1, freq / 7) * 0.3 });
+    else if (lf > cap * 0.95 && s.dmd > s.cap * 1.05) out.push({ kind: 'add', routeId: r.id, title: `Add a daily flight on ${name}`, why: `Load factor ${Math.round(lf * 100)}% with ${Math.round((s.dmd / Math.max(1, s.cap) - 1) * 100)}% of demand turned away.`, value: profit3 / Math.max(1, freq / 7) * 0.6, apply: { type: 'rtAdd', a: r.a, b: r.b, n: 1 } });
+    else if (profit3 < 0 && lf < cap * 0.6 && freq > 7) out.push({ kind: 'cut', routeId: r.id, title: `Cut a daily flight on ${name}`, why: `Losing $${Math.round(-profit3 / 1000)}K a month at ${Math.round(lf * 100)}% load factor.`, value: -profit3 / Math.max(1, freq / 7) * 0.7, apply: { type: 'rtRemove', a: r.a, b: r.b, n: 1 } });
+    else if (profit3 < 0 && lf < cap * 0.5 && freq <= 7 && r.hist.length >= 8) out.push({ kind: 'drop', routeId: r.id, title: `Drop ${name}`, why: `Lost money for months ($${Math.round(-profit3 / 1000)}K/month at ${Math.round(lf * 100)}%).`, value: -profit3, apply: { type: 'routeClose', routeId: r.id } });
   }
   // new-route candidates from hubs/focus cities: big markets where we have no nonstop and the industry is still strong
   const bases = Object.entries(air.stations).filter(([, st]) => st.type !== 'station').map(([id]) => id);
@@ -124,10 +153,22 @@ export function suggestions(game, air, maxNew = 8) {
     }
   }
   cands.sort((x, y) => y.pot - x.pot);
-  for (const c of cands.slice(0, maxNew)) {
-    const fit = models.find((m) => aircraftFits(m, c.h, c.dst, t, true, air.ctry).ok);
-    out.push({ kind: 'new', title: `Open ${c.h}–${c.dst}`, why: `${Math.round(c.pax / 100) * 100} passengers a month fly this market (${Math.round(c.d)} mi)${fit ? '' : '; no aircraft in your fleet can fly it'}.`, value: c.pot * 0.02, plan: { a: c.h, b: c.dst, model: fit || null } });
+  // score the most promising candidates with the real planner: the smallest aircraft that fits, one daily round trip
+  const byseats = models.map((m) => ac(m)).sort((x, y) => x.seats - y.seats);
+  let scored = 0;
+  for (const c of cands.slice(0, Math.max(maxNew + 4, 8))) {
+    if (scored >= maxNew) break;
+    const fit = byseats.find((m) => aircraftFits(m.id, c.h, c.dst, t, true, air.ctry).ok);
+    if (!fit) continue;
+    const want = Math.min(byseats.length - 1, byseats.findIndex((m) => m.seats * 0.62 * 60 >= c.pax * 0.2 && aircraftFits(m.id, c.h, c.dst, t, true, air.ctry).ok));
+    const model = (want >= 0 ? byseats[want] : fit).id;
+    let plan = null; try { plan = planRoute(game, air, { a: c.h, b: c.dst, lines: [{ model, freq: 7 }] }, shared); } catch { plan = null; }
+    if (!plan?.ok || !(plan.networkDelta > 0)) continue;
+    scored++;
+    out.push({ kind: 'new', title: `Open ${c.h}–${c.dst}`, why: `A daily ${ac(model).name} would add about $${Math.round(plan.networkDelta / 1000)}K a month across the network (${Math.round((plan.stat?.lf || 0) * 100)}% load factor expected once established; ${Math.round(c.d)} mi).`, value: plan.networkDelta * 0.7, plan: { a: c.h, b: c.dst, model } });
   }
   out.sort((x, y) => y.value - x.value);
-  return out.slice(0, 30);
+  const items = out.slice(0, 30);
+  Object.defineProperty(air, '_sugg', { value: { stamp, items }, enumerable: false, configurable: true, writable: true }); // cache; never saved
+  return items;
 }

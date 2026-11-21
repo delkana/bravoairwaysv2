@@ -49,7 +49,8 @@ export function resolveCfg(m, cfg, year = 1981, gen = 1) {
 }
 /** clean and validate a player-entered layout; returns { ok, cfg } or { ok:false, error } */
 export function checkCfg(m, raw, year, gen = 1) {
-  const c = { F: clamp(Math.floor(raw.F || 0), 0, 400), J: clamp(Math.floor(raw.J || 0), 0, 400), W: clamp(Math.floor(raw.W || 0), 0, 600), Y: clamp(Math.floor(raw.Y || 0), 0, 900), dense: !!raw.dense };
+  const n = (v) => Math.floor(Number(v)) || 0;
+  const c = { F: clamp(n(raw?.F), 0, 400), J: clamp(n(raw?.J), 0, 400), W: clamp(n(raw?.W), 0, 600), Y: clamp(n(raw?.Y), 0, 900), dense: !!raw?.dense };
   if (c.W > 0 && year < 1999) return { ok: false, error: 'Premium economy and extra-legroom cabins do not exist before 1999.' };
   if (cfgSeats(c) < 10) return { ok: false, error: 'A layout needs at least 10 seats.' };
   const area = cfgArea(m, c, gen);
