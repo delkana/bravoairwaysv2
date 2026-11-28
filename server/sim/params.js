@@ -28,6 +28,11 @@ export const P = {
   hUS: (n) => Math.min(1, 0.18 + 0.09 * n),
   hCA: (n) => Math.min(1, 0.6 + 0.18 * n),
   capScale: (n) => Math.min(1, 0.16 + 0.085 * n),
+  // runway congestion (congest.js): players' share of an airport's runway capacity on top of capScale; punctuality lost per flight
+  // end = k × (use − free)^1.5 above 'free' use of it, at most 'max'; 'move': lost at an airport in the month it moves
+  congest: { share: 1, free: 0.8, k: 0.28, max: 0.12, move: 0.04 },
+  // moving to a replacement airport (2020 dollars): per station, per gate held, doubled at a hub
+  moveCost: { station: 150e3, gate: 40e3 },
   hShareBase: 0.2, hShareSlope: 1.4, // the industry cap also lifts as players carry more of the real traffic
 
   // ---- stations / hubs ----

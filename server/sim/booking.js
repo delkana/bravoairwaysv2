@@ -11,6 +11,7 @@ import { fareBounds } from './rules.js';
 import { resolveCfg, cabinDemand } from './cabins.js';
 import { buyDown, serviceScore, IFE } from './policy.js';
 import { toLocal, tzOf, pairKey, DAY } from './sched.js';
+import { routeOf } from './airways.js';
 
 const DAYS_IN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -433,4 +434,33 @@ export function exploreFares(game, q) {
   if (!destinations.length && error && !date) return { ok: false, error };
   destinations.sort((x, z) => x.price - z.price);
   return { ok: true, from: { id: A.id, city: A.city, airports: [...origins] }, date, cabin: cab, destinations, rev: game.rev || 0 };
+}
+
+/**
+ * The flight tracker: every flight every airline operates on a typical day of this month (timetables are public), as compact rows.
+ * → { t, airlines: [{ id, name, code, icao, callsign, color, ctry }], flights: [[airline index, flight number, from, to, dep, arr, type index, reg, days, regional, seats, sections]], types: [{ id, name, cat, speed }] }
+ * dep / arr: UTC minutes from the start of the day (arr can pass 1440); days: operating-day mask (bit 0 = Monday).
+ */
+export function trackerFeed(game) {
+  const book = world(game);
+  if (book._tracker) return book._tracker;
+  const airlines = [], flights = [], types = [], typeIx = new Map();
+  for (const { air, flights: fl } of book.lines) {
+    const ai = airlines.push({ id: air.id, name: air.name, code: air.code, icao: air.icao || null, callsign: air.callsign || null, color: air.color, ctry: air.ctry }) - 1;
+    const regOf = new Map(air.fleet.map((p) => [p.id, p.reg]));
+    for (const f of fl) {
+      const key = f.regFlight ? f.type.id : f.model;
+      let ti = typeIx.get(key);
+      if (ti == null) { ti = types.push({ id: key, name: f.type.name, cat: f.regFlight ? 'RJ' : f.type.cat, speed: f.type.speed || 300, jet: f.regFlight ? !!f.type.jet : true }) - 1; typeIx.set(key, ti); }
+      const seats = (f.cfg.F || 0) + (f.cfg.J || 0) + (f.cfg.W || 0) + (f.cfg.Y || 0);
+      flights.push([ai, f.no ?? 0, f.from, f.to, Math.round(f.dep), Math.round(f.arr), ti, f.planeId ? regOf.get(f.planeId) || null : null, f.days ?? 127, f.regFlight ? 1 : 0, seats, f.sections || 1]);
+    }
+  }
+  // the airway each flight follows (display only): keyed "FROM>TO>j" (j = 1 jet, 0 turboprop) → [[lat, lon, ident, kind, via]],
+  // and the same route as filed ("PHIIL3 HRTWL Q64 SAWED Q108 SIE CAMRN5")
+  const paths = {}, routes = {}, year = yearOf(game.t);
+  for (const r of flights) { const jet = types[r[6]].jet ? 1 : 0, k = `${r[2]}>${r[3]}>${jet}`; if (!paths[k]) { const rt = routeOf(r[2], r[3], year, jet === 1, game.t); if (rt) { paths[k] = rt.pts; routes[k] = rt.str; } } }
+  const out = { t: game.t, airlines, flights, types, paths, routes };
+  Object.defineProperty(book, '_tracker', { value: out, enumerable: false, configurable: true });
+  return out;
 }

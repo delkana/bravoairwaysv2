@@ -9,6 +9,7 @@ import { nid } from './market.js';
 
 import { serviceScore, hasLounge } from './policy.js';
 import { windowOf } from './labor.js';
+import { apAt } from './eras.js';
 /** the docket runs once a year in clock mode (one real day), quarterly in test mode */
 export function nextDocketT(game, from) {
   const annual = windowOf(game) >= 12;
@@ -18,7 +19,7 @@ export function nextDocketT(game, from) {
 }
 export const docketDue = (game, t) => game.docket.nextT === t;
 
-export function slotAppraisal(a, t) { return 30 * 0.11 * 30 * 95 * refFare(800, t) * (0.6 + a.cost * 0.35); }
+export function slotAppraisal(a, t) { return 30 * 0.11 * 30 * 95 * refFare(800, t) * (0.6 + apAt(a.id, t).cost * 0.35); }
 export function rightAppraisal(a, t, homeLat = 40, homeLon = -95) {
   const d = Math.max(700, Math.hypot((a.lat - homeLat) * 69, (a.lon - homeLon) * 50));
   return 30 * 0.09 * 30 * 180 * refFare(Math.min(d, 6500), t);

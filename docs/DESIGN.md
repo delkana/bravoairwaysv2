@@ -569,6 +569,71 @@ Not done from review #8: the 2005 local start; July above June.
   hands-off / balanced / hands-on); a first-months note explains why new routes lose money at
   first; the lobby can create a private practice game.
 
+### 15.5 Flight tracker and airways
+
+- **Flight tracker** (client/js/screens/track.js): a radar map of every player aircraft in the air on a typical day of
+  the month, with flight panels, each aircraft's day and airport boards, from `GET tracker` (booking.js `trackerFeed`).
+- **Airways** (server/sim/airways.js). Display only: block times stay on the great circle. Each route comes with the
+  string a dispatcher would file ("PHIIL3 HRTWL Q64 SAWED Q108 SIE CAMRN5"), shown in the flight panel.
+  - **US flights** (either end a US airport) fly the real US airway system from the FAA's public-domain 28-day NASR data
+    (server/data/airways.json.gz, ~390 KB, built by tools/build_airways.mjs: 15,800 points, 1,536 airways, the SIDs and
+    STARs of ~130 game airports, 3,400 FAA preferred routes between game airports). Today's routes, not the period's.
+    Order: the FAA preferred route for the pair if one exists (high-altitude types for jets, low-altitude and tower
+    en route for turboprops); otherwise an A* search out on a SID, along J/Q routes (jets; on legs under 220 nm also the
+    low airways) or Victor/T routes (turboprops), in on a STAR. Q and T routes, the Atlantic L and M routes and RNAV
+    procedures only from 2005, so the 1980s fly conventional ones. Skipping a published procedure costs a flat 40 nm,
+    and leaving the network costs 1.25× per nm, which is how routes reach Canada, Mexico and the oceans.
+  - **Off the network** (Canada, Mexico, oceans, and all flights with no US end): beacon to beacon through the VOR family
+    of North America (server/data/navaids.json, 1,235 beacons from OurAirports, tools/build_navaids.mjs). Legs lengthen
+    through the decades. Over oceans the route leaves the last coastal beacon on the great circle.
+  - **North Atlantic**: one fixed set of tracks, a typical day's: six eastbound (U–Z, Gander entry points ALLRY to SUPRY,
+    49–54°N at 20°W) and six westbound further north (A–F, 53–58°N at 15°W to Labrador entry points). A flight crossing
+    30°W between 42°N and 66°N takes the track that is shortest overall if it adds no more than 8%, otherwise a random
+    route.
+  - Before 2005, busy hubs with no conventional procedure send departures out through a gate on a cardinal bearing and
+    take arrivals in over a corner post.
+  - In a sweep of 28,000 pairs and eras, 25 routes over 150 nm run more than 30% past the great circle, mostly short
+    Northeast-corridor preferred routes that really are that roundabout.
+
+### 15.6 Airports through time and runway congestion
+
+- **Airport eras** (server/data/airport_eras.js, server/sim/eras.js). airports.json is today's world; each era entry is a
+  dated change whose `was` block holds the values before it. `apAt(id, t)` gives the airport as it was in month t (today's
+  record with every later change's `was` laid over it, the earliest winning; cached per stage). It is resolved per game
+  month, never by editing the shared world, because one server runs games in different years.
+  - What varies: name, displayed code and ICAO (the internal id never changes, so routes, gates, slots and rights carry over:
+    Seoul shows as GMP until Incheon opens in 2001, Osaka as ITM until Kansai in 1994), position (maps and the tracker only;
+    distances and block times stay on today's site), gate pool, cost level, runway capacity, access weights, closure.
+  - Entries: Denver (Stapleton until February 1995, with its five scripted delays from the promised October 1993; sixth
+    runway 2003), Austin (Mueller until 1999), Northwest Arkansas (Drake Field), Fort Myers (Page Field), Panama City (Bay
+    County), Montreal (overseas flights only from Mirabel until September 1997, a routeLegal rule plus Mirabel's access
+    weights; Mirabel closed to passengers from November 2004), runways and terminals at ATL, ORD (four O'Hare
+    Modernization runways), DFW, DTW, MSP, SEA, BOS, STL, IAD, CLT, PHL, IAH, MIA, CVG, LAX, PIT, IND, YYZ, YVR, YYC, and
+    the replacement airports abroad (Munich, Kansai, Oslo, Hong Kong, Shanghai Pudong, Incheon, Athens, Guangzhou, Nagoya,
+    Bangkok, Doha, Istanbul, Berlin with its nine-year slip). Airports that replaced another one were taken off the
+    OPENED list: the game shows the predecessor under their id instead of closing the city.
+  - News: an announcement years ahead (what was promised, never the real date), any slips, the opening. Airlines stationed
+    there get the announcement, a six-month reminder and the opening in their inbox. A move charges each of them
+    (150k + 40k a gate, doubled at a hub, 2020 dollars) and costs 4 points of punctuality at that airport for the month.
+  - Gate pools still never shrink, so saved games that already reached today's pool keep it.
+  - Client: `state.world.apEra` lists the airports that differ this month; lib.js `setEras` lays it over the static
+    records in place (undone for another game or month), apCode shows the era code, and the spelling layer rewrites
+    whole-word ids in running text to the era code (`setCodeAliases`).
+- **Runway congestion** (server/sim/congest.js). Each airport has a runway capacity in arrivals plus departures an hour
+  (CAP_NOW for the big ones, from gates and runway class for the rest, older values in the eras). The players' share is
+  capacity × capScale (the gate-pool scaling by number of airlines) × `P.congest.share`. Every month, every airline's
+  typical-day flights are counted in 15-minute buckets and the busiest sliding hour found. Above 80% of capacity each
+  flight end there loses 0.28 × (use − 0.8)^1.5 of punctuality (2.5 points at 100%, 7 at 120%, at most 12). An airline
+  loses the average over its flights of both ends' delays, subtracted from the month's on-time target. Whoever causes it,
+  everyone at the airport pays, so two airlines banking in the same hour hurt each other; spreading a bank or a new
+  runway eases it.
+  - Shown on the hub panel of the Schedule screen (busiest hour, yours and everyone's, against capacity), the Network
+    airport card and the Markets airport panel (with the airport's changes); an ops note names the worst airport.
+  - Calibration: saved games' busiest hubs ran at 51–75% of their share, so ordinary play sees no delays. In 51-year bot
+    campaigns (bots never spread banks) average on-time by 2030 is 77.5–78.5% against 81–82% without congestion, close to
+    real US airline averages. Survival over four seeds was 3–5 of 6 airlines either way (noise).
+    tools/congest_probe.mjs prints hub use through a bot campaign.
+
 ## 16. Deliberately not included
 Crew rostering, freighters, catering/handling contracts, individual hiring, AI airlines, mergers,
 dividends and buybacks, CRS ownership, marketing sliders, A/B/C checks, airport ownership,

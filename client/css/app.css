@@ -615,3 +615,13 @@ a.kpi[data-tip] { cursor: pointer; }
   .panel-head > * { min-width: 0; max-width: 100%; }
   .panel-head .select, .panel-head select { max-width: 100%; }
 }
+
+/* ---- site administration ---- */
+.adm { max-width: 1280px; }
+.adm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-3); }
+.adm-stat { padding: var(--sp-3); }
+.adm-stat .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-table td { vertical-align: top; }
+.adm-table tr.adm-off td { opacity: 0.6; }
+.adm-log li { padding: 3px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.adm-secret { font-size: 22px; letter-spacing: 0.06em; padding: 12px; text-align: center; background: var(--surface-2); border-radius: var(--r-md); user-select: all; }

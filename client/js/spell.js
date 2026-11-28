@@ -123,7 +123,20 @@ export function recurrency(text, fx, sym = 'C' + DOLLAR) {
 const ATTRS = ['title', 'data-tip', 'aria-label', 'placeholder', 'alt'];
 const SKIP = '[data-nospell], input, textarea, script, style, [contenteditable="true"]';
 let mode = null, observer = null, rate = 1;
-const localize = (t) => recurrency(respell(t, mode), rate);
+// airport codes of the month: before Incheon opens the game's ICN is Seoul Gimpo, GMP, so server text naming ICN reads GMP
+let aliases = null, RE_ALIAS = null;
+const alias = (t) => (RE_ALIAS ? t.replace(RE_ALIAS, (m) => aliases[m]) : t);
+const localize = (t) => alias(recurrency(respell(t, mode), rate));
+/** codes to show for airport ids in running text ({ ICN: 'GMP' }); safe to call on every render */
+export function setCodeAliases(map) {
+  const keys = Object.keys(map || {}).filter((k) => /^[A-Z0-9]{3}$/.test(k) && map[k] !== k).sort();
+  const sig = keys.map((k) => k + map[k]).join(',');
+  if (sig === (aliases ? Object.keys(aliases).map((k) => k + aliases[k]).join(',') : '')) return;
+  aliases = keys.length ? Object.fromEntries(keys.map((k) => [k, map[k]])) : null;
+  RE_ALIAS = aliases ? new RegExp(`\\b(${keys.join('|')})\\b`, 'g') : null;
+  if (typeof document === 'undefined' || !observer) return;
+  restore(document.body); sweep(document.body);
+}
 const origText = new WeakMap(); // text node → { from, to }
 const origAttr = new WeakMap(); // element → { attr: { from, to } }
 

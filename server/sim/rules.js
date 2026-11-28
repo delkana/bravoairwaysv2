@@ -1,6 +1,7 @@
 // Legal / physical rules: who may fly what, where, when.
 import { W, HIST, ap, ac, distance, regionalType } from './world.js';
 import { yearOf, ymToT, NM_PER_MI, tOf } from './util.js';
+import { apAt } from './eras.js';
 
 const R = HIST.REGULATION;
 const T = {
@@ -52,13 +53,17 @@ function dcaPerimeter(t) {
 
 /** Route-level legality independent of aircraft. Returns { ok, reason, rightsAt: airportId|null } */
 /** airports that had no airline service when the game begins: the year scheduled flights start */
-export const OPENED = { RSW: 1983, KIX: 1994, SFB: 1996, BLV: 1998, XNA: 1998, PVG: 1999, ICN: 2001, AZA: 2007, PGD: 2007, ECP: 2010 };
-export const airportOpen = (a, t) => !(OPENED[a?.id] > yearOf(t));
+// airports with no predecessor open to airlines in these years (airports that replaced another one are in server/data/airport_eras.js:
+// before they open, the game shows the old airport under their id)
+export const OPENED = { SFB: 1996, BLV: 1998, AZA: 2007, PGD: 2007 };
+export const airportOpen = (a, t) => !(OPENED[a?.id] > yearOf(t)) && !(a && apAt(a.id, t).closed);
+/** Montreal: until September 1997 every flight beyond Canada and the US had to use Mirabel */
+const MIRABEL_ONLY_UNTIL = ymToT('1997-09');
 
 export function routeLegal(ctry, aId, bId, t) {
   const a = ap(aId), b = ap(bId);
   if (!a || !b || a === b) return { ok: false, reason: 'Invalid airports.' };
-  for (const x of [a, b]) if (!airportOpen(x, t)) return { ok: false, reason: `${x.name} (${x.id}) does not open to airlines until ${OPENED[x.id]}.` };
+  for (const x of [a, b]) if (!airportOpen(x, t)) return { ok: false, reason: apAt(x.id, t).closed ? `${apAt(x.id, t).name} is closed to passenger flights.` : `${x.name} (${x.id}) does not open to airlines until ${OPENED[x.id]}.` };
   if (a.metroIdx === b.metroIdx) return { ok: false, reason: 'Both airports serve the same metro area.' };
   const fa = isForeign(a), fb = isForeign(b);
   if (fa && fb) return { ok: false, reason: 'Routes between two foreign airports are not permitted (no fifth-freedom rights).' };
@@ -74,6 +79,7 @@ export function routeLegal(ctry, aId, bId, t) {
       const st = wrightStates(t);
       if (st !== 'ALL' && (o.ctry !== 'US' || !st.includes(o.sub))) return { ok: false, reason: `Wright Amendment: Love Field nonstops limited to ${st.join(', ')}.` };
     }
+    if (x.id === 'YUL' && t < MIRABEL_ONLY_UNTIL && o.ctry !== 'US' && o.ctry !== 'CA') return { ok: false, reason: 'Until September 1997, Montreal’s flights beyond Canada and the US must use Mirabel (YMX).' };
     if (x.id === 'HND' && y < R.hndIntlFrom) return { ok: false, reason: `Tokyo Haneda is closed to long-haul international flights until ${R.hndIntlFrom}.` };
     if (x.ctry === 'CU' && ctry === 'US' && y < 2016) return { ok: false, reason: 'US carriers may not serve Cuba before 2016.' };
   }

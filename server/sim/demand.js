@@ -4,6 +4,7 @@
 import { W, marketDemand, refFare, REF_LEIS, REF_BIZ, seasonMult } from './world.js';
 import { P } from './params.js';
 import { clamp, monthOf } from './util.js';
+import { accOverrides } from './eras.js';
 
 export const WEEKS = 52 / 12;
 
@@ -25,7 +26,9 @@ export function simulateDemand(legs, airlines, env) {
   const { t } = env;
   const n = W.n, M = W.M, nAl = airlines.length, nLegs = legs.length;
   const fb = P.fareBeta, qb = P.freqBeta;
-  const airports = W.airports;
+  // how easily the metro's travellers reach each airport, as it was that month (Mirabel's monopoly of Montreal's overseas flights)
+  const accOv = accOverrides(t);
+  const airports = accOv.size ? W.airports.map((a) => (accOv.has(a.idx) ? { ...a, accL: accOv.get(a.idx)[0], accB: accOv.get(a.idx)[1] } : a)) : W.airports;
 
   // ---- per-leg precompute ----
   const legCap = new Float64Array(nLegs), legDist = new Float64Array(nLegs);

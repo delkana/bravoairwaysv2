@@ -15,6 +15,8 @@ import { slotControlled, REG_T } from './rules.js';
 import { recalcWorldSize, roiFloor, hubMetros, seedRoi } from './state.js';
 import { turnOntime, maintReliab, maintIncident, maintCompletion, serviceScore, hasLounge } from './policy.js';
 import { makeCtx, rowEconomics, fuelAdjOf } from './routecalc.js';
+import { apAt, eraNews, eraAhead } from './eras.js';
+import { congestion } from './congest.js';
 
 const DECADE_ENDS = [1990, 2000, 2010, 2020, 2031];
 
@@ -68,6 +70,7 @@ export function runTurn(game) {
 
   // ---------- operations and demand ----------
   const opsByAir = game.airlines.map((a) => (a.dead ? null : computeOps(game, a, ev, t)));
+  airportChanges(game, opsByAir, live, alerts, t);
   const { legs, alInfo, legRef } = buildDemandInputs(game, opsByAir, t);
   const roi = new Map(Object.entries(game.roi).map(([k, v]) => [Number(k), v]));
   const res = simulateDemand(legs, alInfo, { t, evMult: ev.evMult, roi, fuelAdj: fuelAdjOf(game, t) });
@@ -124,6 +127,41 @@ export function runTurn(game) {
   if (t >= game.tEnd) { game.over = true; game.news.push({ t, kind: 'info', title: 'The campaign is over', text: 'Final standings are in. Thank you for flying Bravo.' }); }
   game.lastTurnMs = Date.now() - started;
   return { ok: true, ms: game.lastTurnMs, itineraries: res.nItineraries, markets: res.nMarkets };
+}
+
+/**
+ * Airports through time (eras.js) and runway congestion (congest.js), once the month's flights are known: the news of new airports
+ * and runways, the cost of moving to a replacement airport, and the punctuality each airline loses to congested runways.
+ */
+function airportChanges(game, opsByAir, live, alerts, t) {
+  const { news, moves } = eraNews(t);
+  const at = (id) => live.filter((air) => air.stations[id]);
+  for (const n of news) {
+    game.news.push({ t, kind: n.kind, title: n.title, text: n.text });
+    if (n.ahead) for (const air of at(n.ap)) alerts.get(air.id).push({ kind: 'ops', pri: 2, text: `${n.title} (${n.ap}): ${n.text}` });
+  }
+  for (const e of eraAhead(t)) if (e.t - t === 6) for (const air of at(e.ap)) alerts.get(air.id).push({ kind: 'ops', pri: 2, text: `In six months: ${e.title} (${e.ap}).${e.kind === 'move' ? ' Your station moves with it: a one-off moving cost, and a month of disrupted punctuality there.' : ''}` });
+  const moving = {};
+  for (const m of moves) {
+    if (m.kind === 'move') moving[m.ap] = P.congest.move;
+    for (const air of at(m.ap)) {
+      const st = air.stations[m.ap];
+      if (m.kind === 'move') {
+        const cost = (P.moveCost.station + (st.gates || 0) * P.moveCost.gate) * (st.type === 'hub' ? 2 : 1) * cpi(t);
+        air.fin.oneTime = (air.fin.oneTime || 0) + cost;
+        alerts.get(air.id).push({ kind: 'ops', pri: 2, text: `${m.title}: moving your ${st.type === 'hub' ? 'hub' : st.type === 'focus' ? 'focus city' : 'station'} cost ${money(cost)}, and punctuality there suffers this month.` });
+      } else if (m.kind === 'close') alerts.get(air.id).push({ kind: 'ops', pri: 3, text: `${m.title}: your flights there can no longer operate.` });
+      else alerts.get(air.id).push({ kind: 'ops', pri: 1, text: `${m.title}.` });
+    }
+  }
+  const c = congestion(game, opsByAir, t, moving);
+  game.congest = { t, at: c.at };
+  game.airlines.forEach((air, i) => {
+    const o = opsByAir[i]; if (!o) return;
+    o.congestPen = c.pen.get(air.id) || 0;
+    const w = c.worst.get(air.id);
+    if (o.congestPen >= 0.01 && w && !moving[w]) o.notes.push({ ap: w, text: `${w} is congested in its busiest hour, and delays there are costing you punctuality. Spreading your bank, or flying fewer flights in that hour, eases it.` });
+  });
 }
 
 /**
@@ -186,7 +224,7 @@ function settleAirline(game, air, ops, ev, t, al, checkCost, Wn) {
   let loungeCost = 0;
   const bizAt = {}; for (const row of ops.rows) if (row.out) for (const end of [row.route.a, row.route.b]) bizAt[end] = (bizAt[end] || 0) + row.out.paxB / 2 / 30.4;
   for (const [apId, st] of Object.entries(air.stations)) {
-    const a = ap(apId);
+    const a = apAt(apId, t);
     const hasRoutes = air.routes.some((r) => r.a === apId || r.b === apId);
     if (!hasRoutes && st.type === 'station' && !(st.gates > 0) && !(st.req > 0) && apId !== air.home) { delete air.stations[apId]; continue; }
     const dps = ops.deps.raw[apId] || 0; st.deps = Math.round(dps * 10) / 10;
@@ -295,6 +333,7 @@ function settleAirline(game, air, ops, ev, t, al, checkCost, Wn) {
   const pad = clamp((ops.avgHold - 6) / 40, -0.15, 1) * 0.02;
   const hard = Math.max(0, ops.util - 10.5) * 0.008;
   let capHit = 0; for (const apId of Object.keys(ops.deps.raw)) if (ev.caps.has(apId)) capHit = 0.015;
+  capHit += ops.congestPen || 0; // runway congestion where it flies (congest.js)
   const ot = 0.8 + turnOntime(air) + maintReliab(air) + (air.labor.pilots.morale - 56) * 0.0015
     + pad - hard - strain * 0.1 - Math.max(0, ctx.fleetAge - 15) * 0.003 - capHit;
   air.ontime = clamp(air.ontime * 0.5 + clamp(ot, 0.5, 0.94) * 0.5, 0.5, 0.94);

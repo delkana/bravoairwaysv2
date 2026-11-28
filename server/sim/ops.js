@@ -2,6 +2,7 @@
 import { ap, ac, regionalType, blockHours, distance } from './world.js';
 import { P } from './params.js';
 import { clamp, yearOf } from './util.js';
+import { apAt } from './eras.js';
 import { routeLegal, aircraftFits, slotControlled, needsRights, fareBounds, REG_T, allianceList } from './rules.js';
 import { resolveCfg, cfgSeats } from './cabins.js';
 import { serviceScore, leisureBonus, ffpPull, ffpAward, bagBias, bagBiasBiz, buyDown, loungeFit } from './policy.js';
@@ -12,7 +13,7 @@ export const isConstrained = (a) => (a.ctry === 'US' || a.ctry === 'CA') && (a.h
 export const capScaleOf = (game, a) => (a.ctry === 'CA' ? game.world.capCA : a.ctry === 'US' ? game.world.capUS : Math.max(game.world.capUS, game.world.capCA));
 /** pools only grow: the high-water mark is remembered per airport */
 export function gatePool(game, a) {
-  const v = Math.max(2, Math.round(a.gates * capScaleOf(game, a)));
+  const v = Math.max(2, Math.round(apAt(a.id, game.t).gates * capScaleOf(game, a)));
   const hw = game.poolHW || (game.poolHW = {});
   if (!(hw[a.id] >= v)) hw[a.id] = v;
   return hw[a.id];

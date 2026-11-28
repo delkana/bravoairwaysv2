@@ -1,7 +1,7 @@
 // Bravo Airways v2 — app shell: sign-in, lobby, founding wizard, game chrome and the lazy screen registry.
 import { html, render, Component, useState, useEffect, useLayoutEffect, useMemo } from '/vendor/preact.mjs';
 import {
-  boot, useStore, useRoute, go, href, toast, local, getTheme, setTheme, setLocale, moneyFx,
+  boot, useStore, useRoute, go, href, toast, local, getTheme, setTheme, setLocale, moneyFx, setEras, eraCodes,
   airport, aircraft, money, pct, num, realTimeFor, airlineSummary, plural, yearOf, EVENT_MODES, MODE_LABEL,
   apCode, apCodeAlt, airlineCode, airlineIdent,
 } from './lib.js';
@@ -10,7 +10,7 @@ import {
   MenuBtn, EmptyState, Spinner, Overlays, CopyCode, confirmAdvance, airportFacts, CodeToggle, TailFin, airlineTip, tip as tipText,
 } from './ui.js';
 import { gloss, Term } from './glossary.js';
-import { setSpelling, spellingFor, setProtectedNames } from './spell.js';
+import { setSpelling, spellingFor, setProtectedNames, setCodeAliases } from './spell.js';
 import { PlaneIcon, planeTip, eraOf } from './gfx.js';
 
 /**
@@ -29,6 +29,7 @@ export const SCREENS = [
   { id: 'finance', label: 'Finance', load: () => import('./screens/finance.js') },
   { id: 'industry', label: 'Industry', load: () => import('./screens/industry.js') },
   { id: 'book', label: 'Book a flight', load: () => import('./screens/book.js') },
+  { id: 'track', label: 'Flight tracker', load: () => import('./screens/track.js') },
   { id: 'game', label: 'Game', load: () => import('./screens/game.js') },
 ];
 /** one line per screen for the tab bar's tooltips (ids from the registry; a screen without an entry simply has none) */
@@ -43,10 +44,11 @@ const SCREEN_TIP = {
   people: 'Pilots and cabin & ground staff: pay, morale and contract negotiations.',
   finance: 'Statements, unit costs, cash and debt, loans, share issues and the stake index.',
   industry: 'Standings, rival benchmarks, the docket auctions, trades, partners and the news.',
+  track: 'A live radar map of every airline’s aircraft in the air on a typical day this month, with flight details and airport boards.',
   game: 'Members and chat, your airline’s identity and history, host tools, the activity log and the handbook.',
 };
 /** screens that work before the player has founded an airline */
-const NO_AIRLINE_OK = new Set(['industry', 'game', 'book']);
+const NO_AIRLINE_OK = new Set(['industry', 'game', 'book', 'track']);
 
 // ---------------------------------------------------------------------------------------------------
 // lazy screens
@@ -208,7 +210,7 @@ function Lobby({ store }) {
   return html`<div class="lobby col loose">
     <header class="row between">
       <div><h1>Bravo Airways</h1><div class="muted">Signed in as <b class="dim">${store.user?.name}</b></div></div>
-      <div class="row"><${ThemeToggle} /><${Btn} kind="ghost" onClick=${store.logout}>Sign out<//></div>
+      <div class="row">${store.user?.admin && html`<${Btn} tip="Site administration: every account and game on this server." onClick=${() => { location.hash = '#/admin'; }}>Admin<//>`}<${ThemeToggle} /><${Btn} kind="ghost" onClick=${store.logout}>Sign out<//></div>
     </header>
     <${Panel} title="My games" sub=${games.length ? plural('game', games.length) : undefined} actions=${!creating && html`${practiceBtn(true)}<${Btn} kind="primary" small=${true} tip="Set up a game yourself: years, world events, clock or End-turn mode, and who may join." tipPos="left" onClick=${() => setCreating(true)}>New game<//>`}>
       ${games.length === 0 && !creating && html`<${EmptyState} glyph="✈" title="No games yet" text="Create a game and invite friends with its code, join one below, or start a practice game of your own to learn the ropes."
@@ -561,7 +563,7 @@ function GameShell({ store, route }) {
   const manual = g.settings.turnMode !== 'clock';
   return html`<div class="app">
     <${TopBar} store=${store} route=${{ ...route, screen }} tabs=${tabs} />
-    <main class=${cx('content', (screen === 'network' || screen === 'schedule') && 'wide')}>
+    <main class=${cx('content', (screen === 'network' || screen === 'schedule' || screen === 'track') && 'wide')}>
       ${g.over && html`<div class="banner mb-3"><span class="ico">⚑</span><div><b>The campaign is over.</b> Final standings are on the Industry screen.</div></div>`}
       ${!g.over && g.phase === 'lobby' && html`<div class="banner info mb-3"><span class="ico">i</span><div><b>Founding phase.</b> The calendar is frozen at ${g.date} while airlines are founded and first networks are built.
         ${manual ? ' The game begins when someone ends the first month.' : g.nextTickAt ? ' The host has started the clock: the first month runs when the countdown ends.' : ' The host starts the clock from the Game screen.'}</div></div>`}
@@ -579,6 +581,14 @@ function GameShell({ store, route }) {
 // ---------------------------------------------------------------------------------------------------
 // root
 // ---------------------------------------------------------------------------------------------------
+/** the site administration page, loaded only when an administrator opens it */
+let AdminMod = null;
+function AdminPage({ store }) {
+  const [, bump] = useState(0);
+  useEffect(() => { if (!AdminMod) import('./screens/admin.js').then((m) => { AdminMod = m.default; bump((x) => x + 1); }, () => toast('The admin page could not be loaded.', 'err')); }, []);
+  return AdminMod ? html`<${AdminMod} store=${store} />` : html`<div class="boot"><${Spinner} /> Loading…</div>`;
+}
+
 function App() {
   const store = useStore();
   const route = useRoute();
@@ -587,12 +597,15 @@ function App() {
   const flag = route.gameId ? store.me?.ctry : null, names = route.gameId ? (store.game?.airlines || []).map((a) => a.name).concat(store.game?.game?.name || []).join('\n') : '';
   const gameT = route.gameId ? store.game?.game?.t : null;
   setLocale(flag, gameT); // currency and date order for everything rendered below
+  setEras(route.gameId ? store.game?.world?.apEra : null); // airports as they were that month: Stapleton, Gimpo, Mirabel's monopoly
+  setCodeAliases(eraCodes());
   const fx = moneyFx();
   useEffect(() => { setProtectedNames(names ? names.split('\n') : []); setSpelling(spellingFor(flag), fx); }, [flag, names, fx]);
   let view;
   if (!store.booted) view = html`<div class="boot"><${Spinner} /> Bravo Airways</div>`;
   else if (!store.staticData) view = html`<div class="boot"><div class="col" style="align-items:center"><span>${store.error || 'The game data could not be loaded.'}</span><${Btn} onClick=${() => location.reload()}>Reload<//></div></div>`;
   else if (!store.user) view = html`<${Auth} store=${store} />`;
+  else if (!route.gameId && route.screen === 'admin') view = html`<${AdminPage} store=${store} />`;
   else if (!route.gameId) view = html`<${Lobby} store=${store} />`;
   else view = html`<${GameShell} store=${store} route=${route} />`;
   return html`${view}<${Overlays} />`;

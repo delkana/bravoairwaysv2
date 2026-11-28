@@ -386,7 +386,7 @@ export function Combo({ value, onChange, search, display, placeholder, small, di
     <${Popover} anchor=${wrap} open=${open && !disabled} onClose=${() => setOpen(false)} class="combo-list" matchWidth=${true}>
       <div role="listbox">
         ${opts.length === 0 && html`<div class="combo-empty">${q ? 'No match' : 'Type to search'}</div>`}
-        ${opts.map((o, i) => html`<div role="option" key=${String(o.value)} class="combo-opt" aria-selected=${String(i === hi)}
+        ${opts.map((o, i) => html`<div role="option" key=${String(o.value)} class="combo-opt" aria-selected=${String(i === hi)} data-tip=${o.tip || undefined} data-tip-pos="right"
           onMouseDown=${(e) => { e.preventDefault(); pick(o); }} onMouseEnter=${() => setHi(i)}>
           ${o.code && html`<span class="code">${o.code}</span>`}${o.code2 && html`<span class="code code2">${o.code2}</span>`}<span>${o.label}</span>${o.sub && html`<span class="sub">${o.sub}</span>`}</div>`)}
       </div>
@@ -400,7 +400,7 @@ function rankAirports(list, q, limit) {
   if (!q) return list.slice().sort((a, b) => (b.od || 0) - (a.od || 0)).slice(0, limit);
   const s = q.toLowerCase(), score = new Map(), area = new Map(); // area: metro → [best city-match score, the city's name]
   for (const a of list) {
-    const id = a.id.toLowerCase(), icao = (a.icao || '').toLowerCase(), city = (a.city || '').toLowerCase(), name = (a.name || '').toLowerCase();
+    const id = (a.code || a.id).toLowerCase(), icao = (a.icao || '').toLowerCase(), city = (a.city || '').toLowerCase(), name = (a.name || '').toLowerCase();
     // IATA and ICAO codes are matched in both display modes: "stl" and "kstl" both find St. Louis
     const sc = id === s || icao === s ? 0 : id.startsWith(s) || (icao && icao.startsWith(s)) ? 1 : city.startsWith(s) ? 2 : city.includes(s) ? 3 : name.includes(s) ? 4 : (a.sub || '').toLowerCase() === s ? 5 : -1;
     if (sc < 0) continue;
@@ -423,10 +423,10 @@ export function airportFacts(a) {
   return [a.od > 0 && `${num(a.od, a.od < 10 ? 1 : 0)} M passengers/yr`, a.slot && 'slot-controlled', a.con && 'gate-constrained'].filter(Boolean).join(' · ');
 }
 /** AirportPicker: type-ahead by IATA code, ICAO code, city or name (both codes in either display mode; the row shows the chosen code first and the other one dimmed). props: label, value (airport id), onChange(id|null), filter(airport) → bool, placeholder, small, clearable, hint, error, limit, facts (rows also show market size and slot / gate tags) */
-export function AirportPicker({ label, value, onChange, filter, placeholder = 'Code or city', hint, error, limit = 14, facts, class: cls, tip: help, ...rest }) {
+export function AirportPicker({ label, value, onChange, filter, placeholder = 'Code or city', hint, error, limit = 14, facts, optTip, class: cls, tip: help, ...rest }) {
   const mode = useCodeMode();
   const list = useMemo(() => (filter ? airports().filter(filter) : airports()), [filter, airports().length]);
-  const search = useMemo(() => (q) => rankAirports(list, q, limit).map((a) => ({ value: a.id, code: apCode(a.id), code2: apCodeAlt(a.id) || undefined, label: a.city, sub: [[a.sub, a.ctry].filter(Boolean).join(', '), nearCity.has(a.id) && `${nearCity.get(a.id)} area`, facts && airportFacts(a)].filter(Boolean).join(' · ') })), [list, limit, facts, mode]);
+  const search = useMemo(() => (q) => rankAirports(list, q, limit).map((a) => ({ value: a.id, code: apCode(a.id), code2: apCodeAlt(a.id) || undefined, label: a.city, sub: [[a.sub, a.ctry].filter(Boolean).join(', '), nearCity.has(a.id) && `${nearCity.get(a.id)} area`, facts && airportFacts(a)].filter(Boolean).join(' · '), tip: optTip ? optTip(a.id) : undefined })), [list, limit, facts, mode, optTip]);
   const combo = html`<${Combo} value=${value} onChange=${onChange} search=${search} display=${airportLabel} placeholder=${placeholder} ...${rest} />`;
   return label == null && !hint && !error ? combo : html`<${Field} label=${label} hint=${hint} error=${error} class=${cls} tip=${help}>${combo}<//>`;
 }

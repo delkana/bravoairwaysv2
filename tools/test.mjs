@@ -419,3 +419,38 @@ test('style readout, unbundled fees, city fit by type and deputy presets', async
   ok(applyAction(g, lo, user(2), { type: 'deputyPreset', preset: 'balanced' })); assert.ok(lo.pol.deputies.pricing && lo.pol.deputies.growth == null);
   assert.equal(applyAction(g, lo, user(2), { type: 'deputyPreset', preset: 'x' }).ok, false);
 });
+
+test('airports through time: replacement airports, closures, runways and congestion', async () => {
+  const { apAt, eraOverrides, eraNews, eraChanges } = await import('../server/sim/eras.js');
+  const { delayAt, congestion } = await import('../server/sim/congest.js');
+  // Denver is Stapleton until February 1995, then Denver International; the sixth runway follows in 2003
+  assert.equal(apAt('DEN', tOf(1985, 0)).name, 'Stapleton Intl');
+  assert.equal(apAt('DEN', tOf(1995, 1)).name, 'Denver Intl');
+  assert.ok(apAt('DEN', tOf(1999, 0)).cap < apAt('DEN', tOf(2004, 0)).cap);
+  assert.equal(apAt('DEN', tOf(2010, 0)), ap('DEN')); // today's record once every change has happened
+  // a code change keeps the id: Seoul is Gimpo (GMP) under ICN until Incheon opens
+  assert.equal(apAt('ICN', tOf(1990, 0)).code, 'GMP');
+  assert.equal(eraOverrides(tOf(1990, 0)).ICN.code, 'GMP');
+  assert.equal(routeLegal('US', 'LAX', 'ICN', tOf(1990, 0)).ok, true);
+  // Montreal: overseas only from Mirabel before September 1997; Mirabel closed to passengers from November 2004
+  assert.equal(routeLegal('CA', 'YUL', 'LHR', tOf(1990, 0)).ok, false);
+  assert.equal(routeLegal('CA', 'YMX', 'LHR', tOf(1990, 0)).ok, true);
+  assert.equal(routeLegal('CA', 'YUL', 'LHR', tOf(1998, 0)).ok, true);
+  assert.equal(routeLegal('CA', 'YMX', 'LHR', tOf(2005, 0)).ok, false);
+  // news: announced years ahead, without giving away the real date while it is still to come
+  assert.ok(eraNews(tOf(1989, 8)).news.some((n) => n.ap === 'DEN' && n.ahead));
+  assert.ok(eraNews(tOf(1995, 1)).moves.some((m) => m.ap === 'DEN' && m.kind === 'move'));
+  const ahead = eraChanges('DEN', tOf(1990, 0)).find((c) => !c.done);
+  assert.ok(ahead && ahead.t == null && /1993/.test(ahead.text));
+  // congestion: none below 80% of runway capacity, growing faster above it, capped
+  assert.equal(delayAt(0.7), 0);
+  assert.ok(delayAt(1.0) > 0 && delayAt(1.2) > delayAt(1.0) * 2 && delayAt(5) === P.congest.max);
+  // a busy hub: two airlines' banks in the same hour at Stapleton cost both of them punctuality
+  const g = mk();
+  const flights = (n, dep) => Array.from({ length: n }, (_, i) => ({ from: 'DEN', to: i % 2 ? 'ORD' : 'LAX', dep: dep + (i % 4) * 10, arr: dep + 180, w: 1 }));
+  g.airlines = [{ id: 'a' }, { id: 'b' }];
+  const c = congestion(g, [{ flights: flights(60, 600) }, { flights: flights(60, 610) }], tOf(1985, 0));
+  assert.ok(c.at.DEN.u > 1 && c.pen.get('a') > 0 && c.pen.get('b') > 0 && c.worst.get('a') === 'DEN');
+  const quiet = congestion(g, [{ flights: flights(4, 600) }, { flights: flights(4, 900) }], tOf(1985, 0));
+  assert.equal(quiet.pen.get('a'), 0);
+});

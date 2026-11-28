@@ -5,6 +5,7 @@ import { clamp, yearOf, NM_PER_MI } from './util.js';
 import { WEEKS } from './demand.js';
 import { serviceCost, cabinCrewFor, groundFactor } from './policy.js';
 import { seatsFor } from './cabins.js';
+import { apAt } from './eras.js';
 
 // ---------- aircraft ----------
 export const fuelPerSeatNm = (m) => m.fuel / (m.seats * m.speed);
@@ -77,7 +78,7 @@ export function lineCost(game, air, route, line, g, freq, pax, ctx) {
   const deps = freq * WEEKS * 2; // one-way flights per month
   const bh = deps * g.block;
   const fuelGal = (bh * type.fuel) / KG_PER_GAL;
-  const a = ap(route.a), b = ap(route.b);
+  const a = apAt(route.a, t), b = apAt(route.b, t);
   const apCost = (a.cost + b.cost) / 2;
   const out = { fuelGal, fuel: 0, crew: 0, maint: 0, airport: 0, service: 0, regional: 0, bh, deps };
   if (g.reg) {

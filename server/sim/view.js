@@ -14,6 +14,8 @@ import { slotControlled, needsRights, allianceList, fareBounds } from './rules.j
 import { cardOffers } from './actions.js';
 import { fleetPresets, trunkFit, caTrunkScale, startFit } from './state.js';
 import { rightsSupply } from './docket.js';
+import { apAt, eraOverrides, eraChanges } from './eras.js';
+import { runwayCap, peakHourOf, delayAt } from './congest.js';
 
 export function staticData() {
   return {
@@ -52,6 +54,25 @@ export function styleOf(game, a) {
   const label = score < 14 ? 'Ultra-low-cost' : score < 42 ? 'Low-cost' : score < 62 ? 'Hybrid' : score < 82 ? 'Full-service' : 'Premium full-service';
   return { score, label, parts: parts.map((x) => ({ k: x.k, label: x.label, w: x.w, v: Math.round(x.v * 100) / 100, note: x.note })) };
 }
+/**
+ * What an airline flies, type by type — public knowledge (registrations, ages, lessors and order books are published).
+ * [{ model, n, flying (with a timetable), idle, leased, age (average years), oldest, youngest, seats (average), blockDay (hours a day per aircraft flying), onOrder, nextDelivery }]
+ */
+function fleetDetail(game, a) {
+  const t = game.t, y = yearOf(t), by = new Map();
+  const row = (m) => by.get(m) || by.set(m, { model: m, n: 0, flying: 0, idle: 0, leased: 0, ageSum: 0, oldest: 0, youngest: 99, seatSum: 0, block: 0, onOrder: 0, nextDelivery: null }).get(m);
+  for (const p of a.fleet) {
+    const m = ac(p.model); if (!m) continue;
+    const r = row(p.model), age = (t - p.builtT) / 12, cfg = p.cfg && typeof p.cfg === 'object' ? p.cfg : resolveCfg(m, a.cfg[p.model] || 'std', y, a.pol.premiumGen || 1);
+    r.n++; r.ageSum += age; r.oldest = Math.max(r.oldest, age); r.youngest = Math.min(r.youngest, age); r.seatSum += cfgSeats(cfg);
+    if (p.own === 'lease') r.leased++;
+    if (hasChain(p)) { r.flying++; r.block += tailStats(a, p).blockDay; } else r.idle++;
+  }
+  for (const o of a.orders || []) { const r = row(o.model); r.onOrder++; if (r.nextDelivery == null || o.t < r.nextDelivery) r.nextDelivery = o.t; }
+  return [...by.values()].map((r) => ({ model: r.model, n: r.n, flying: r.flying, idle: r.idle, leased: r.leased, onOrder: r.onOrder, nextDelivery: r.nextDelivery,
+    age: r.n ? Math.round((r.ageSum / r.n) * 10) / 10 : null, oldest: r.n ? Math.round(r.oldest * 10) / 10 : null, youngest: r.n ? Math.round(r.youngest * 10) / 10 : null,
+    seats: r.n ? Math.round(r.seatSum / r.n) : null, blockDay: r.flying ? Math.round((r.block / r.flying) * 10) / 10 : null })).sort((p, q) => q.n - p.n || q.onOrder - p.onOrder);
+}
 /** twelve-month unit figures: cost and revenue per seat-mile, yield, average fare and trip length */
 function unitOf(a) {
   const m = a.fin.m.slice(-12), sum = (k) => m.reduce((s, r) => s + (r[k] || 0), 0);
@@ -72,7 +93,7 @@ const publicAirline = (game, a) => {
     milestones: (a.milestones || []).slice(-40), trophies: a.trophies || [], foundedT: a.foundedT,
     net12: a.fin.m.slice(-12).reduce((s, r) => s + r.net, 0), rev12: a.fin.m.slice(-12).reduce((s, r) => s + r.rev, 0),
     map: a.routes.map((r) => [r.a, r.b, Math.round(r.stat?.freq || 0)]),
-    fleetBy: Object.entries(a.fleet.reduce((m, p) => { m[p.model] = (m[p.model] || 0) + 1; return m; }, {})),
+    fleetBy: Object.entries(a.fleet.reduce((m, p) => { m[p.model] = (m[p.model] || 0) + 1; return m; }, {})), fleetDetail: a.dead ? [] : fleetDetail(game, a),
   };
 };
 
@@ -101,7 +122,9 @@ export function buildView(game, user) {
       paused: game.paused, started: !!game.started || game.phase !== 'lobby', nextTickAt: game.nextTickAt, over: game.over, isHost: game.host === user.id, window: W_, docketNext: game.docket.nextT, lastTurnMs: game.lastTurnMs },
     world: { fuel: game.world.fuel, baseRate: baseRate(t), cpi: cpi(t), cycle: game.world.cycle, hUS: game.world.hUS, hCA: game.world.hCA, shareUS: game.world.shareUS || 0, shareCA: game.world.shareCA || 0,
       rm: rmAt(t), refFare1000: refFare(1000, t), events: game.schedule.filter((e) => t >= e.start && t < e.start + e.months && e.kind !== 'info').map((e) => ({ title: e.title, kind: e.kind, left: e.start + e.months - t })),
-      caps: [...ev.caps.entries()] },
+      caps: [...ev.caps.entries()],
+      // airports as they were this month (eras.js), changes announced and still to come, and last month's busiest airports (congest.js)
+      apEra: eraOverrides(t), congest: game.congest?.at || {} },
     airlines: game.airlines.map((a) => publicAirline(game, a)),
     news: game.news.slice(-80), chat: game.chat.slice(-100), decades: game.decades, industry: game.industry.filter((_, i, h) => i % 3 === (h.length - 1) % 3),
     eas: Object.values(game.eas.contracts),
@@ -187,6 +210,7 @@ export function hubView(game, air, apId) {
   const conn = ops.conn.get(a.idx);
   const flows = conn ? [...conn.entries()].map(([k, e]) => { const [x, y] = k.split('|').map(Number); return { from: W.airports[x].id, to: W.airports[y].id, n: Math.round(e.n * 10) / 10, lay: Math.round(e.lay * 10) / 10 }; }).sort((x, y) => y.n - x.n) : [];
   return { ap: apId, type: st.type, bankT: st.bankT || [], perSlot: st.perSlot || 2, window: st.window || 40, flights: fl, gatesUse: buckets.map((x) => Math.round(x * 10) / 10), parked: parked.map((x) => Math.round(x * 10) / 10),
+    runway: (() => { const cap = runwayCap(game, apId), mine = peakHourOf(ops.flights, apId), all = game.congest?.at?.[apId]; return { cap: Math.round(cap * 10) / 10, capAll: apAt(apId, t).cap, mine: Math.round(mine.peak * 10) / 10, mineAt: toLocal(mine.at, a), all: all ? all.peak : Math.round(mine.peak * 10) / 10, allAt: all ? toLocal(all.at, a) : toLocal(mine.at, a), delay: all ? all.delay : delayAt(mine.peak / cap), free: P.congest.free }; })(),
     peak: ops.gatesNeed[apId] || 0, gates: st.gates || 0, constrained: isConstrained(a), connDay: Math.round(flows.reduce((s, f) => s + f.n, 0)), pairs: flows.length, flows: flows.slice(0, 60), mct: P.mct[st.type === 'hub' ? 'hub' : 'focus'], tz: tzOf(a) };
 }
 
@@ -196,7 +220,8 @@ export function airportInfo(game, apId, viewer) {
   const con = isConstrained(a), slot = (a.ctry === 'US' || a.ctry === 'CA') && slotControlled(a, t);
   const holders = game.airlines.filter((o) => !o.dead && o.stations[apId]).map((o) => ({ id: o.id, name: o.name, color: o.color, type: o.stations[apId].type, gates: con ? o.stations[apId].gates || 0 : o.stations[apId].need || 0, deps: o.stations[apId].deps || 0, slots: o.slots[apId] || 0, rights: o.rights[apId] || 0, lounge: o.stations[apId].lounge || 0 }));
   const flags = {}; for (const c of ['US', 'CA']) if (a.ctry !== c) flags[c] = { needs: needsRights(c, a, t), supply: needsRights(c, a, t) ? rightsSupply(game, a, c, t) : null };
-  return { id: apId, constrained: con, pool: con ? gatePool(game, a) : null, slotControlled: slot, slotPool: slot ? slotPool(game, a) : null, slotsHeld: slot ? slotsHeld(game, apId) : null, holders, rights: flags, capScale: capScaleOf(game, a),
+  const busy = game.congest?.at?.[apId] || null;
+  return { id: apId, era: apAt(apId, t).name, runway: { cap: Math.round(runwayCap(game, apId) * 10) / 10, capAll: apAt(apId, t).cap, busy, delay: busy ? busy.delay : 0 }, changes: eraChanges(apId, t), constrained: con, pool: con ? gatePool(game, a) : null, slotControlled: slot, slotPool: slot ? slotPool(game, a) : null, slotsHeld: slot ? slotsHeld(game, apId) : null, holders, rights: flags, capScale: capScaleOf(game, a),
     eas: a.eas ? game.eas.contracts[apId] || null : null, metroOd: W.metros[a.metroIdx].od, metroAirports: W.metros[a.metroIdx].airports.map((i) => W.airports[i].id) };
 }
 

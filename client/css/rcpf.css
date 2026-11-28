@@ -150,3 +150,8 @@
 .st-part .n { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
 .st-bar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .st-bar > i { position: absolute; left: 0; top: 0; bottom: 0; min-width: 3px; border-radius: 3px; background: var(--accent); }
+/* an airport's changes through the game (new airports, runways, terminals) */
+.ap-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.ap-changes li { padding-left: var(--sp-3); border-left: 2px solid var(--border-strong); }
+.ap-changes li.ahead { border-left-style: dashed; }
+.ap-changes li b { margin-right: 4px; }

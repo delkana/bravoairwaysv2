@@ -13,6 +13,7 @@ import { checkCfg, resolveCfg, cabinPresets } from './cabins.js';
 import { setPolicyValue, LIMITS, IFE, hasLounge } from './policy.js';
 import { proposeLabor, windowOf } from './labor.js';
 import { bidError, slotAppraisal, rightAppraisal } from './docket.js';
+import { apAt } from './eras.js';
 
 const fail = (error) => ({ ok: false, error });
 const done = (message, extra = {}) => ({ ok: true, message, ...extra });
@@ -104,7 +105,7 @@ function appraise(game, air, side) {
   const t = game.t; let v = side.cash || 0;
   for (const [id, n] of Object.entries(side.slots || {})) v += slotAppraisal(ap(id), t) * n;
   for (const [id, n] of Object.entries(side.rights || {})) v += rightAppraisal(ap(id), t) * n;
-  for (const [id, n] of Object.entries(side.gates || {})) v += 12 * P.gateRent * ap(id).cost * cpi(t) * n;
+  for (const [id, n] of Object.entries(side.gates || {})) v += 12 * P.gateRent * apAt(id, t).cost * cpi(t) * n;
   for (const pid of side.planes || []) { const p = air.fleet.find((x) => x.id === pid); if (p) v += aircraftValue(game, p, t); }
   for (const rid of side.routes || []) { const r = air.routes.find((x) => x.id === rid); if (r) v += 12 * Math.max(0, r.stat?.profit || 0); }
   return v;
@@ -369,7 +370,7 @@ function applyActionInner(game, air, user, a) {
     case 'lounge': {
       const x = ap(a.ap), st = air.stations[a.ap]; if (!x || !st) return fail('No station there.');
       const seats = clamp(Math.round(Number(a.seats) || 0), 0, 800);
-      const add = Math.max(0, seats - (st.lounge || 0)), cost = add * P.loungeSeat * 9 * x.cost * cpi(t);
+      const add = Math.max(0, seats - (st.lounge || 0)), cost = add * P.loungeSeat * 9 * apAt(a.ap, t).cost * cpi(t);
       if (cost > air.cash + Math.max(0, air.revolver.limit - air.revolver.drawn)) return fail(`Fitting out ${add} lounge seats costs ${money(cost)}.`);
       air.cash -= cost; air.fin.oneTime += cost; st.lounge = seats;
       log(`${a.ap} lounge set to ${seats} seats.`);

@@ -62,6 +62,61 @@ function mapAirportTip(id, st, me) {
     s?.lounge > 0 && ['Lounge', `${num(s.lounge)} seats`],
     { note: s ? 'Click for the station card: schedule, round trips, hub status.' : 'Click for the airport card: add a round trip, or make it a hub.' });
 }
+/** your flights between two airports (both directions), from every tail except the one being edited: [{ from, to, dep, arr (local, minutes), reg, model, days }] sorted by departure */
+function routeFlights(me, a, b, exceptId) {
+  const out = [];
+  for (const q of me.fleet || []) {
+    if (q.id === exceptId || !q.legs?.length || q.status === 'sold') continue;
+    for (const l of q.legs) if ((l.from === a && l.to === b) || (l.from === b && l.to === a)) out.push({ from: l.from, to: l.to, dep: toLocal(l.dep, l.from), arr: toLocal(l.dep + l.block, l.to), reg: q.reg, model: q.model, days: q.days ?? 127 });
+  }
+  return out.sort((x, y) => (x.from === a ? 0 : 1) - (y.from === a ? 0 : 1) || x.dep - y.dep);
+}
+/**
+ * While a tail is being edited: what adding this airport as the next stop would do — the proposed departure and arrival (and the flight
+ * back to base if it is not already there), with every flight you already have on that route, so the times can be spread or banked.
+ */
+/**
+ * While a tail is being edited: what adding this airport as the next stop would do — the proposed departure and arrival (and the flight
+ * back to base if it is not already there) — and what you already fly on that route, grouped by direction. Short rows: the tip is narrow.
+ */
+function stopPreviewTip(me, p, draft, id) {
+  if (!p || !draft?.base || !airport(id)) return null;
+  const last = draft.chain.length ? draft.chain[draft.chain.length - 1] : draft.base;
+  const A = airport(id), span = (l, from, to) => `${hhmm(toLocal(l.dep, from))}–${hhmm(toLocal(l.arr, to))}`;
+  if (id === last) return tipText(`${p.reg} is at ${apCode(id)} already`, 'The next stop has to be a different airport.');
+  const fit = legFit(p.model, last, id);
+  const next = { ...draft, chain: [...draft.chain, id], holds: [...draft.holds, 0] };
+  if (id !== draft.base) { next.chain.push(draft.base); next.holds.push(0); }
+  const legs = calcLegs(me, p.model, next), out = legs[draft.chain.length], back = id !== draft.base ? legs[draft.chain.length + 1] : null;
+  const issue = draftIssue(me, p.model, next, legs);
+  // every flight on the route: the other aircraft as saved, and this one as its draft stands (it may already fly the route earlier in the day)
+  const own = calcLegs(me, p.model, draft).filter((l) => (l.from === last && l.to === id) || (l.from === id && l.to === last)).map((l) => ({ from: l.from, to: l.to, dep: toLocal(l.dep, l.from), arr: toLocal(l.arr, l.to), reg: p.reg, model: p.model, days: draft.days ?? 127, self: true }));
+  const mine = [...routeFlights(me, last, id, p.id), ...own];
+  const parts = [`${A.city} · ${num(distanceMi(last, id))} mi${out && !fit ? ` · ${durMin(out.block)}` : ''}`];
+  if (fit) parts.push({ warn: `${shortModel(p.model)} cannot fly it: ${fit}.` });
+  else if (out) {
+    parts.push([`Proposed ${apCode(last)}→${apCode(id)}`, span(out, last, id)]);
+    if (back) parts.push([`Back ${apCode(id)}→${apCode(draft.base)}`, span(back, id, draft.base)]);
+    if (issue) parts.push({ warn: `The day would be too long: it ${issue.text}.` });
+    else parts.push(['Length of the day', durMin(legs[legs.length - 1].arr - legs[0].dep)]);
+  }
+  const row = (f) => [`${hhmm(f.dep)}–${hhmm(f.arr)}`, `${f.self ? 'this aircraft' : f.reg}${!f.self && f.model !== p.model ? ` · ${shortModel(f.model)}` : ''}${f.days !== 127 ? ` · ${daysMaskLabel(f.days)}` : ''}`];
+  for (const [x, y] of [[last, id], [id, last]]) {
+    const dir = mine.filter((f) => f.from === x && f.to === y).sort((m, n) => m.dep - n.dep);
+    if (!dir.length) continue;
+    parts.push(`Already flying ${apCode(x)}→${apCode(y)}`);
+    for (const f of dir.slice(0, 6)) parts.push(row(f));
+    if (dir.length > 6) parts.push(`and ${dir.length - 6} more`);
+  }
+  if (!mine.length) parts.push(`No flights of yours on ${pairCode(last, id)} yet.`);
+  const reg = (me.routes || []).find((r) => (r.a === last && r.b === id) || (r.a === id && r.b === last))?.reg?.filter((x) => x.freq > 0) || [];
+  if (reg.length) parts.push(['Regional partner', `${num(reg.reduce((t, x) => t + x.freq, 0))} round trips a week`]);
+  // a line about the airport itself, instead of its full card
+  const st = me.stations?.[id], scarce = [A.slot && 'slots', A.con && 'gates'].filter(Boolean);
+  parts.push({ note: [`Local times, before any hold.`, st ? `You: ${STATION_LABEL[st.type] || st.type}, ${perDay(st.deps || 0)} dep/day.` : null, scarce.length ? `Limited ${scarce.join(' and ')} here.` : null].filter(Boolean).join(' ') });
+  return tipText(`${p.reg} · next stop ${apCode(id)}?`, ...parts);
+}
+
 /** one of your routes on the map: what is scheduled and how it did last month */
 function mapRouteTip(rt, st) {
   if (!rt) return '';
@@ -177,7 +232,7 @@ function trace(path, arc, stride, jump) {
   }
 }
 
-function NetMap({ st, me, tailLegs, selAp, selRoute, focus, onAirport, onRoute, popover }) {
+function NetMap({ st, me, tailLegs, tailCtx, selAp, selRoute, focus, onAirport, onRoute, popover }) {
   const wrap = useRef(null), canvas = useRef(null), pop = useRef(null), raf = useRef(0), drag = useRef(null), hoverKey = useRef('');
   const tf = useRef({ k: 1, x: 0, y: 0 });       // zoom and pan of the drawing (on the globe the pan follows from the zoom: it scales about the centre)
   const rot = useRef({ lon: NA_CENTER.lon, lat: NA_CENTER.lat }); // where the globe is centred
@@ -686,7 +741,8 @@ function NetMap({ st, me, tailLegs, selAp, selRoute, focus, onAirport, onRoute, 
     canvas.current.style.cursor = hit ? 'pointer' : 'grab';
     if (!hit) { clearHover(); return; }
     const h = hovT.current;
-    if (key !== hoverKey.current) { hoverKey.current = key; h.text = hit.kind === 'ap' ? mapAirportTip(hit.id, st, me) : mapRouteTip(layers?.routes.find((q) => q.r.id === hit.id), st); h.x = -99; }
+    const tkey = key + (tailCtx ? `|${tailCtx.p.id}|${tailKey}|${tailCtx.draft.depLocal}|${tailCtx.draft.days}` : '');
+    if (tkey !== hoverKey.current) { hoverKey.current = tkey; const pv = hit.kind === 'ap' && tailCtx ? stopPreviewTip(me, tailCtx.p, tailCtx.draft, hit.id) : null; h.text = hit.kind === 'ap' ? (pv || mapAirportTip(hit.id, st, me)) : mapRouteTip(layers?.routes.find((q) => q.r.id === hit.id), st); h.x = -99; }
     if (Math.abs(e.clientX - h.x) + Math.abs(e.clientY - h.y) < 5) return; // the tip follows the pointer in small steps, not on every event
     h.x = e.clientX; h.y = e.clientY;
     if (h.text) showTip(h.text, { x: e.clientX, y: e.clientY + 6 });
@@ -755,7 +811,7 @@ function NetMap({ st, me, tailLegs, selAp, selRoute, focus, onAirport, onRoute, 
 // =====================================================================================================
 // map cards: an airport, a route
 // =====================================================================================================
-function AirportCard({ store, id, onClose, onRoundTrip }) {
+function AirportCard({ store, id, onClose, onRoundTrip, tail, onAddStop }) {
   const st = store.game, me = store.me, a = airport(id), s = me.stations?.[id];
   const info = useLoad(() => api.gget(`airport/${id}`), `${id}|${st.game.t}|${Object.keys(me.stations || {}).length}`);
   if (!a) return null;
@@ -776,6 +832,13 @@ function AirportCard({ store, id, onClose, onRoundTrip }) {
     <div class="row nowrap between"><div class="ellipsis"><b class="code big">${apCode(id)}</b>${apCodeAlt(id) && html` <span class="code muted small">${apCodeAlt(id)}</span>`} <span class="strong">${a.city}</span>${a.sub ? html`<span class="muted">, ${a.sub}</span>` : ''}</div>
       <button type="button" class="btn ghost sm icon" aria-label="Close" onClick=${onClose}>✕</button></div>
     <div class="muted small ellipsis">${a.name}</div>
+    ${tail && onAddStop && (() => { // a tail is open in the editor: one click puts this airport in its day
+      const last = tail.draft.chain.length ? tail.draft.chain[tail.draft.chain.length - 1] : tail.draft.base, same = id === last, fit = !same && legFit(tail.p.model, last, id), atBase = id === tail.draft.base;
+      const pv = stopPreviewTip(me, tail.p, tail.draft, id), why = same ? `${tail.p.reg} is already at ${apCode(id)}.` : fit ? `${shortModel(tail.p.model)} cannot fly it: ${fit}.` : null;
+      return html`<div class="nsf-card-tail mt-2"><div class="muted xs">Editing ${tail.p.reg} · last stop ${apCode(last)}</div><div class="row tight mt-1">
+        <${Btn} small=${true} kind="primary" disabled=${!!why} tip=${why ? tipText(null, { warn: why }) : pv} onClick=${() => onAddStop(id, false)}>${atBase ? `Return to ${apCode(id)}` : `Add ${apCode(id)} as next stop`}<//>
+        ${!atBase && html`<${Btn} small=${true} disabled=${!!why} tip=${why ? tipText(null, { warn: why }) : tipText(`${apCode(last)}→${apCode(id)}→${apCode(tail.draft.base)}`, `Adds ${apCode(id)} and the flight back to the base ${apCode(tail.draft.base)}.`, { note: 'Nothing changes until you save the timetable.' })} onClick=${() => onAddStop(id, true)}>…and back to ${apCode(tail.draft.base)}<//>`}
+      </div></div>`; })()}
     <div class="row tight mt-2">
       ${s ? html`<${Badge} kind=${s.type === 'hub' ? 'accent' : s.type === 'focus' ? 'info' : undefined}>Your ${STATION_LABEL[s.type] || s.type}<//>` : html`<${Badge}>Not served<//>`}
       ${slotC && html`<${Badge} kind="warn" tip=${gloss('slots', fa && ['Founding allowance left', plural('slot', fa.slots)])}>Slot-controlled<//>`}
@@ -787,6 +850,8 @@ function AirportCard({ store, id, onClose, onRoundTrip }) {
       ${s && html`<dt>${term('Departures a day', 'Your scheduled departures from here on an average day, regional partner flights included.')}</dt><dd>${num(s.deps, s.deps < 10 ? 1 : 0)}</dd>`}
       ${s && html`<dt>${term('Gates', gloss('gates', ['Your peak here', num(s.need)], s.constrained && ['You hold', num(s.gates || 0)]))}</dt><dd>${s.constrained ? `${num(s.gates || 0)} held · timetable needs ${num(s.need)}` : `${num(s.need)} needed · leased as needed`}</dd>`}
       ${(s?.constrained || D?.constrained) && html`<dt>${term('Gate pool', 'All the gates at this gate-constrained airport, shared by every airline. When it is full, the airline holding the fewest gates is served first.')}</dt><dd>${s?.constrained ? `${num(s.poolFree)} free of ${num(s.pool)}` : num(D.pool)}</dd>`}
+      ${D?.runway && html`<dt>${term('Runways', tipText('Runway capacity', `Arrivals and departures an hour the runways at ${apCode(id)} handle: about ${num(D.runway.cap)} for the airlines in this game (${num(D.runway.capAll)} for all its traffic). When the busiest hour goes past 80% of that, delays build and every airline here loses punctuality.`, D.runway.delay > 0 && ['Punctuality lost per flight', `${num(D.runway.delay * 100, 1)} points`]))}</dt><dd class=${D.runway.delay > 0 ? 'warn-text' : ''}>${D.runway.busy ? `${num(D.runway.busy.peak, D.runway.busy.peak % 1 ? 1 : 0)} of ~${num(D.runway.cap)} in the busiest hour${D.runway.delay > 0 ? ' · delays' : ''}` : `~${num(D.runway.cap)} an hour · not busy`}</dd>`}
+      ${D?.changes?.some((c) => !c.done) && html`<dt>${term('Planned', 'Announced changes at this airport. Dates slip: what was promised is not always what happens.')}</dt><dd class="small">${D.changes.filter((c) => !c.done).map((c) => c.title).join(' · ')}</dd>`}
       ${slotC && html`<dt>${term('Slots', gloss('slots'))}</dt><dd>${s ? `${num(s.slots)} held` : ''}${D?.slotPool != null ? `${s ? ' · ' : ''}${num(D.slotsHeld)} of ${num(D.slotPool)} taken` : ''}</dd>`}
       ${s?.needsRights && html`<dt>${term('Daily rights', gloss('rights'))}</dt><dd>${num(s.rights)} held</dd>`}
       ${s?.lounge > 0 && html`<dt>${term('Lounge', gloss('lounge', ['Fit to the premium traffic', pct(s.loungeFit)], s.bizDay != null && ['Business passengers a day', num(s.bizDay)]))}</dt><dd>${num(s.lounge)} seats · ${pct(s.loungeFit)} fit</dd>`}
@@ -935,6 +1000,7 @@ function TailEditor({ store, p, draft, dirty, setDraft, dropDraft, routes }) {
     setDraft({ ...draft, chain: [...draft.chain, id], holds: [...draft.holds, 0] });
   };
   const toggleDay = (i) => { const d = (draft.days ^ (1 << i)) & 127; if (d) setDraft({ ...draft, days: d }); };
+  const stopTip = useCallback((id) => stopPreviewTip(me, p, draft, id), [me, p, draft]);
   const save = async () => { const r = await store.act({ type: 'tailSet', planeId: p.id, base: draft.base, depLocal: draft.depLocal, days: draft.days, chain: draft.chain, holds: draft.holds }); if (r.ok) dropDraft(); };
   const clear = async () => { if (!(await confirmDialog({ title: `Clear ${p.reg}'s timetable?`, text: 'The aircraft becomes idle. Routes it flew stay open (with no flights if nothing else serves them).', confirmLabel: 'Clear timetable', danger: true }))) return; const r = await store.act({ type: 'tailClear', planeIds: [p.id] }); if (r.ok) dropDraft(); };
   const sameIdle = (me.fleet || []).filter((q) => q.id !== p.id && q.model === p.model && !q.chain?.length && q.status !== 'sold');
@@ -972,7 +1038,7 @@ function TailEditor({ store, p, draft, dirty, setDraft, dropDraft, routes }) {
             <button type="button" class="x" aria-label=${`Remove the stop at ${apCode(id)}`} title=${`Take ${apCode(id)} out of the chain. Nothing changes until you save.`} onClick=${() => removeStop(i)}>×</button>
           </span>`; })}
         <span class="nsf-arrow">${draft.chain.length ? '→' : ''}</span>
-        <span class="nsf-add"><${AirportPicker} small=${true} value=${null} placeholder="+ airport or city" keepFocus=${true} onChange=${append} /></span>
+        <span class="nsf-add"><${AirportPicker} small=${true} value=${null} placeholder="+ airport or city" keepFocus=${true} optTip=${stopTip} onChange=${append} /></span>
         ${open && html`<${Btn} small=${true} tip=${`Adds the flight back to ${apCode(draft.base)}. A timetable must end the day at its base.`} onClick=${() => append(draft.base)}>↩ Return to ${apCode(draft.base)}<//>`}
       </div>
     </div>
@@ -1100,7 +1166,9 @@ export default function Network({ store, args }) {
   const shown = fleet.filter((p) => (!flt.model || p.model === flt.model) && (!flt.base || p.base === flt.base)
     && (flt.status === 'all' || (flt.status === 'idle' ? !p.chain?.length : flt.status === 'problem' ? !!p.problem || drafts.current.has(p.id) : p.chain?.length > 0)) || p.id === selTail)
     .sort((a, b) => (b.chain?.length > 0) - (a.chain?.length > 0) || rankOf(a.base) - rankOf(b.base) || (a.base || '').localeCompare(b.base || '') || (a.depLocal ?? 0) - (b.depLocal ?? 0) || a.reg.localeCompare(b.reg));
-  const popover = selAp ? html`<${AirportCard} key=${selAp} store=${store} id=${selAp} onClose=${() => pickAirport(null)} onRoundTrip=${(init) => setTool({ mode: 'add', init: { ...init, n: Date.now() } })} />`
+  // with a tail open, an airport clicked on the map can go straight into its day (the editor shows the result; nothing is saved until Save)
+  const addStop = (id, back) => { if (!sel || !draft) return; const last = draft.chain.length ? draft.chain[draft.chain.length - 1] : draft.base; if (id === last) return; const chain = [...draft.chain, id], holds = [...draft.holds, 0]; if (back && id !== draft.base) { chain.push(draft.base); holds.push(0); } setDraft({ ...draft, chain, holds }); toast(`${apCode(id)} added to ${sel.reg}'s day${back && id !== draft.base ? ` with the flight back to ${apCode(draft.base)}` : ''}: save the timetable to keep it.`, 'ok', { ms: 3500 }); };
+  const popover = selAp ? html`<${AirportCard} key=${selAp} store=${store} id=${selAp} tail=${sel && draft ? { p: sel, draft } : null} onAddStop=${addStop} onClose=${() => pickAirport(null)} onRoundTrip=${(init) => setTool({ mode: 'add', init: { ...init, n: Date.now() } })} />`
     : selRoute && (me.routes || []).some((r) => r.id === selRoute) ? html`<${RouteCard} store=${store} routeId=${selRoute} onClose=${() => { setSelRoute(null); url(); }} />` : null;
   const addHubNow = async () => { const r = await store.act({ type: 'station', ap: hubPick, kind: hubKind }); if (r.ok) { setAddHub(false); setSelAp(hubPick); setFocus({ ids: [hubPick], n: Date.now() }); setHubPick(null); } };
 
@@ -1118,7 +1186,7 @@ export default function Network({ store, args }) {
       <span class="muted small" data-tip=${tipText('Your network', ['Hubs', num(stations.filter(([, x]) => x.type === 'hub').length)], ['Focus cities', num(stations.filter(([, x]) => x.type === 'focus').length)], ['Other stations', num(stations.filter(([, x]) => x.type === 'station').length)], ['Routes', num((me.routes || []).length)], ['Departures a week', num(me.depsWeek)], ['Connections a week', num(me.connWeek)])}>${plural('station', stations.length)} · ${plural('route', (me.routes || []).length)} · ${num(me.depsWeek)} departures a week</span>
     </div>
     <div class="nsf-net">
-      <${NetMap} st=${st} me=${me} tailLegs=${tailLegs} selAp=${selAp} selRoute=${selRoute} focus=${focus} onAirport=${pickAirport} onRoute=${pickRoute} popover=${popover} />
+      <${NetMap} st=${st} me=${me} tailLegs=${tailLegs} tailCtx=${sel && draft ? { p: sel, draft } : null} selAp=${selAp} selRoute=${selRoute} focus=${focus} onAirport=${pickAirport} onRoute=${pickRoute} popover=${popover} />
       <section class="panel nsf-fleet">
         <header class="panel-head"><h3>Fleet</h3><span class="sub" data-tip=${gloss('spare', ['Flying a timetable', num(scheduled)], ['Idle (spares)', num(idle)], broken > 0 && ['Timetable cannot fly', num(broken)])}>${num(scheduled)} active, ${num(idle)} idle${broken ? html` · <span class="warn-text">${broken} not flying</span>` : ''}</span><span class="spacer"></span>
           <${Btn} small=${true} kind=${tool?.mode === 'add' ? 'accent' : undefined} tip="Opens the round-trip tool: name two airports and the scheduler finds the aircraft and the time. Nothing is scheduled until you press Add." tipPos="left" onClick=${() => setTool(tool?.mode === 'add' ? null : { mode: 'add' })}>Add round trip<//>

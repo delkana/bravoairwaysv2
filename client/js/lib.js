@@ -293,7 +293,7 @@ export const planRoute = (a, b, model) => go('routes', 'plan', a, b, model);
 const AP = new Map(), AC = new Map(), ICAO = new Map();
 let REG = [];
 function indexStatic(st) {
-  AP.clear(); AC.clear(); ICAO.clear();
+  AP.clear(); AC.clear(); ICAO.clear(); ERA_BASE.clear(); eraSig = '';
   for (const a of st.airports || []) { AP.set(a.id, a); if (a.icao) ICAO.set(String(a.icao).toUpperCase(), a.id); }
   for (const m of st.aircraft || []) AC.set(m.id, m);
   REG = st.regional || [];
@@ -332,9 +332,24 @@ export function useCodeMode() {
 }
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === LS + 'codes') { let v = null; try { v = JSON.parse(e.newValue); } catch { /* ignore */ } const m = v === 'icao' ? 'icao' : 'iata'; if (m !== codeMode) { codeMode = m; codeSubs.forEach((f) => f(m)); subs.forEach((f) => f()); } } });
 /** the code to SHOW for an airport id: its ICAO code in icao mode when it has one, else the IATA id ('' for no id) */
-export const apCode = (id) => (codeMode === 'icao' && AP.get(id)?.icao) || id || '';
+export const apCode = (id) => (codeMode === 'icao' && AP.get(id)?.icao) || AP.get(id)?.code || id || '';
 /** the other code of an airport (ICAO in iata mode, IATA in icao mode), or '' when it has none: the dimmed secondary code in pickers and tooltips */
-export const apCodeAlt = (id) => { const a = AP.get(id); return !a?.icao || a.icao === a.id ? '' : codeMode === 'icao' ? a.id : a.icao; };
+export const apCodeAlt = (id) => { const a = AP.get(id), iata = a?.code || id; return !a?.icao || a.icao === iata ? '' : codeMode === 'icao' ? iata : a.icao; };
+
+// ----- airports as they were in the open game's month (server/sim/eras.js): Stapleton before Denver International, Seoul Gimpo
+// (GMP) before Incheon. Laid over the static records in place, so every lookup, list and map sees them; ids never change. -----
+const ERA_BASE = new Map(); let eraSig = '';
+/** apply the open game's airport changes ({ id: { name, code, icao, lat, lon, gates, cost, cap, closed } }), undoing the previous ones; safe on every render */
+export function setEras(over) {
+  const sig = over ? JSON.stringify(over) : '';
+  if (sig === eraSig) return;
+  eraSig = sig;
+  for (const [id, base] of ERA_BASE) { const a = AP.get(id); if (!a) continue; for (const k of Object.keys(a)) if (!(k in base)) delete a[k]; Object.assign(a, base); }
+  ERA_BASE.clear();
+  for (const [id, d] of Object.entries(over || {})) { const a = AP.get(id); if (!a) continue; ERA_BASE.set(id, { ...a }); Object.assign(a, d); }
+}
+/** the codes airports show under this month instead of their ids ({ ICN: 'GMP' }) */
+export const eraCodes = () => { const out = {}; for (const id of ERA_BASE.keys()) { const c = AP.get(id)?.code; if (c && c !== id) out[id] = c; } return out; };
 /** a route pair in the chosen codes: pairCode('STL', 'DCA') → "STL–DCA" / "KSTL–KDCA" */
 export const pairCode = (a, b, sep = '–') => `${apCode(a)}${sep}${apCode(b)}`;
 /** a chain of airports in the chosen codes: chainCode(['STL', 'DCA', 'STL']) → "STL→DCA→STL" */

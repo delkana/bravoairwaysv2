@@ -2,13 +2,13 @@
 // Deep links: go('fleet') · go('fleet', planeId) · go('fleet', 'cabins', model?, planeId?) · go('fleet', 'market', 'used' | 'new' | 'standing') · go('fleet', 'orders')
 import { html, useState, useEffect, useMemo, useRef, useCallback } from '/vendor/preact.mjs';
 import { api, go, href, money, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, aircraft, plural, sum, clamp, apCode, chainCode, pairCode, yearOf, tOf } from '../lib.js';
-import { cx, Panel, Btn, Tabs, PillTabs, Badge, Code, DataTable, MenuBtn, Modal, NumberField, Select, Toggle, AircraftPicker, EmptyState, Spinner, StackedBars, BarChart, LineChart, Legend, useSize, confirmDialog, tip, showTip, hideTip, seriesColor } from '../ui.js';
+import { cx, Panel, Btn, Tabs, PillTabs, Badge, Code, DataTable, AirlineTag, KpiTile, MenuBtn, Modal, NumberField, Select, Toggle, AircraftPicker, EmptyState, Spinner, StackedBars, BarChart, LineChart, Legend, useSize, confirmDialog, tip, showTip, hideTip, seriesColor } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
 import { PlaneIcon, planeTip } from '../gfx.js';
 import { NM_PER_MI, absLegs, flightsPerDay, shortModel, pairKey, DayBar, useLoad, useCss } from './_nsf.js';
 import { RenewControl } from './_renew.js';
 
-const TABS = ['aircraft', 'profile', 'cabins', 'market', 'orders'];
+const TABS = ['aircraft', 'profile', 'cabins', 'market', 'orders', 'all'];
 const KG_PER_GAL = 3.04;          // jet fuel, kg per US gallon
 const PILOT_HOUR_2020 = 400;      // assumption for the comparison chart: cost of one pilot per block hour, 2020 dollars
 const newPrice = (m, cpi) => (m?.price || 0) * 1e6 * cpi;
@@ -893,11 +893,123 @@ export default function Fleet({ store, args }) {
       { id: 'cabins', label: 'Cabins', tip: gloss('cabin') },
       { id: 'market', label: 'Market', badge: myOffers || used, badgeKind: myOffers ? 'accent' : 'info', tip: myOffers ? `Used and new aircraft · ${plural('offer', myOffers)} of yours pending` : `Used and new aircraft · ${used} used aircraft listed` },
       { id: 'orders', label: 'Orders', badge: (me.orders || []).length, badgeKind: 'info', tip: 'New aircraft on order: delivery dates, deposits and what falls due' },
+      { id: 'all', label: 'All airlines', tip: 'Every aircraft the airlines in this game fly: who flies which type, how old the fleets are, how hard they are worked and what is on order' },
     ]} />
     ${tab === 'aircraft' && html`<${AircraftTab} store=${store} planeId=${planeId} />`}
     ${tab === 'profile' && html`<${ProfileTab} store=${store} />`}
     ${tab === 'cabins' && html`<${CabinsTab} store=${store} model=${args[1]} planeId=${args[2]} />`}
     ${tab === 'market' && html`<${MarketTab} store=${store} sub=${args[1]} />`}
     ${tab === 'orders' && html`<${OrdersTab} store=${store} />`}
+    ${tab === 'all' && html`<${AllFleetsTab} store=${store} sel=${args[1]} />`}
+  </div>`;
+}
+
+// =====================================================================================================
+// All airlines: every aircraft the airlines in the game fly (public: registrations, ages, lessors and order books are published)
+// =====================================================================================================
+const SIZE_BANDS = [
+  { key: 'small', name: 'Under 100 seats', test: (m) => m.cat !== 'WB' && m.seats < 100 },
+  { key: 'mid', name: '100–149 seats', test: (m) => m.cat !== 'WB' && m.seats >= 100 && m.seats < 150 },
+  { key: 'large', name: '150+ seat narrowbodies', test: (m) => m.cat !== 'WB' && m.seats >= 150 },
+  { key: 'wide', name: 'Widebodies', test: (m) => m.cat === 'WB' },
+];
+const yrs = (v) => (v == null ? '—' : `${num(v, 1)} y`);
+function AllFleetsTab({ store, sel }) {
+  const st = store.game, me = store.me, year = st.game?.year || yearOf(st.game?.t || 0);
+  const airlines = (st.airlines || []).filter((a) => !a.dead && (a.fleetDetail || []).length);
+  const [by, setBy] = useState('types');
+  // one row per type, summed over the airlines
+  const types = useMemo(() => {
+    const m = new Map();
+    for (const a of airlines) for (const r of a.fleetDetail) {
+      const e = m.get(r.model) || m.set(r.model, { id: r.model, n: 0, flying: 0, leased: 0, onOrder: 0, ageW: 0, oldest: 0, blockW: 0, flyingW: 0, seatsW: 0, by: [] }).get(r.model);
+      e.n += r.n; e.flying += r.flying; e.leased += r.leased; e.onOrder += r.onOrder; e.ageW += (r.age || 0) * r.n; e.oldest = Math.max(e.oldest, r.oldest || 0); e.seatsW += (r.seats || 0) * r.n;
+      if (r.blockDay != null) { e.blockW += r.blockDay * r.flying; e.flyingW += r.flying; }
+      e.by.push({ airline: a, ...r });
+    }
+    return [...m.values()].map((e) => ({ ...e, m: aircraft(e.id), age: e.n ? e.ageW / e.n : null, seats: e.n ? e.seatsW / e.n : null, blockDay: e.flyingW ? e.blockW / e.flyingW : null,
+      mine: e.by.find((x) => x.airline.id === me.id)?.n || 0, ops: e.by.filter((x) => x.n > 0).length })).filter((e) => e.m).sort((x, y) => y.n - x.n || y.onOrder - x.onOrder);
+  }, [st]);
+  const total = types.reduce((s, t) => s + t.n, 0), flying = types.reduce((s, t) => s + t.flying, 0), onOrder = types.reduce((s, t) => s + t.onOrder, 0), leased = types.reduce((s, t) => s + t.leased, 0);
+  const avgAge = total ? types.reduce((s, t) => s + (t.age || 0) * t.n, 0) / total : null;
+  const myN = (me.fleet || []).length;
+  const pick = (id) => go('fleet', 'all', id === sel ? null : id);
+  const cur = types.find((t) => t.id === sel) || null;
+  if (!airlines.length) return html`<${Panel}><${EmptyState} glyph="✈" title="No fleets yet" text="Once airlines are founded, every aircraft in the game is listed here." /><//>`;
+
+  const prod = (m) => (year < m.from ? `from ${m.from}` : year <= m.to ? (m.to >= 2099 ? 'in production' : `until ${m.to}`) : `ended ${m.to}`);
+  const fins = (list) => html`<span class="row tight nowrap">${list.filter((x) => x.n > 0).sort((p, q) => q.n - p.n).slice(0, 6).map((x) => html`<span key=${x.airline.id} class="nsf-allfin" data-tip=${tip(x.airline.name, ['Aircraft', num(x.n)], ['Flying a timetable', num(x.flying)], x.leased && ['Leased', num(x.leased)], ['Average age', yrs(x.age)], x.onOrder && ['On order', num(x.onOrder)])}><span class="sw" style=${{ background: x.airline.color }}></span>${num(x.n)}</span>`)}${list.filter((x) => x.n > 0).length > 6 ? html`<span class="muted xs">+${list.filter((x) => x.n > 0).length - 6}</span>` : ''}</span>`;
+  const typeCols = [
+    { key: 'name', label: 'Type', sort: (r) => r.m.name, render: (r) => html`<span class="row tight nowrap"><${PlaneIcon} model=${r.id} width=${40} tip=${planeTip(r.id)} /><span><b>${shortModel(r.id)}</b><div class="muted xs">${r.m.maker} · ${prod(r.m)}</div></span></span>` },
+    { key: 'n', label: 'In service', align: 'right', tip: 'Aircraft of this type in all the airlines’ fleets', render: (r) => html`<b>${num(r.n)}</b>${r.n - r.flying > 0 ? html`<div class="muted xs">${num(r.n - r.flying)} idle</div>` : ''}` },
+    { key: 'share', label: 'Share', align: 'right', sort: (r) => r.n, tip: 'Share of every aircraft in the game', render: (r) => pct(total ? r.n / total : 0) },
+    { key: 'ops', label: 'Operators', sort: (r) => r.ops, tip: 'The airlines flying it, with how many each (hover a chip for their figures)', render: (r) => fins(r.by) },
+    { key: 'seats', label: 'Seats', align: 'right', tip: 'Average seats as the airlines have them fitted', render: (r) => num(r.seats) },
+    { key: 'age', label: 'Avg age', align: 'right', render: (r) => html`${yrs(r.age)}<div class="muted xs">oldest ${yrs(r.oldest)}</div>` },
+    { key: 'blockDay', label: 'Hours a day', align: 'right', tip: 'Average block hours a day for the aircraft of this type that fly a timetable', render: (r) => (r.blockDay == null ? '—' : num(r.blockDay, 1)) },
+    { key: 'leased', label: 'Leased', align: 'right', render: (r) => (r.leased ? `${num(r.leased)} (${pct(r.leased / r.n)})` : '—') },
+    { key: 'onOrder', label: 'On order', align: 'right', render: (r) => (r.onOrder ? html`<b>${num(r.onOrder)}</b>` : '—') },
+    { key: 'mine', label: 'You', align: 'right', render: (r) => (r.mine ? html`<b>${num(r.mine)}</b>` : html`<span class="muted">—</span>`) },
+  ];
+  // one row per airline
+  const fleetRows = airlines.map((a) => {
+    const d = a.fleetDetail, n = d.reduce((s, r) => s + r.n, 0), fams = new Set(d.map((r) => aircraft(r.model)?.family).filter(Boolean));
+    const wide = d.reduce((s, r) => s + (aircraft(r.model)?.cat === 'WB' ? r.n : 0), 0);
+    return { id: a.id, a, n, types: d.filter((r) => r.n > 0).length, fams: fams.size, age: n ? d.reduce((s, r) => s + (r.age || 0) * r.n, 0) / n : null, wide, leased: d.reduce((s, r) => s + r.leased, 0), onOrder: d.reduce((s, r) => s + r.onOrder, 0),
+      idle: d.reduce((s, r) => s + r.idle, 0), seats: d.reduce((s, r) => s + (r.seats || 0) * r.n, 0), blockDay: (() => { const fl = d.reduce((s, r) => s + r.flying, 0); return fl ? d.reduce((s, r) => s + (r.blockDay || 0) * r.flying, 0) / fl : null; })() };
+  }).sort((x, y) => y.n - x.n);
+  const airCols = [
+    { key: 'name', label: 'Airline', sort: (r) => r.a.name, render: (r) => html`<${AirlineTag} airline=${r.a} />${r.a.style ? html`<div class="muted xs">${r.a.style.label}</div>` : ''}` },
+    { key: 'n', label: 'Aircraft', align: 'right', render: (r) => html`<b>${num(r.n)}</b>${r.idle ? html`<div class="muted xs">${num(r.idle)} idle</div>` : ''}` },
+    { key: 'seats', label: 'Seats', align: 'right', tip: 'Seats across the whole fleet', render: (r) => num(r.seats) },
+    { key: 'types', label: 'Types', align: 'right', tip: 'Aircraft types, and the families they belong to (each family has its own spares, training and overhead)', render: (r) => `${num(r.types)} · ${plural('family', r.fams, 'families')}` },
+    { key: 'mix', label: 'Mix', sort: false, render: (r) => html`<span class="row tight nowrap">${[...r.a.fleetDetail].sort((p, q) => q.n - p.n).slice(0, 4).map((x) => html`<span key=${x.model} class="nsf-allmix" data-tip=${tip(aircraft(x.model)?.name || x.model, ['Aircraft', num(x.n)], ['Average age', yrs(x.age)], ['Seats', num(x.seats)], x.blockDay != null && ['Hours a day', num(x.blockDay, 1)], x.onOrder && ['On order', num(x.onOrder)])}>${num(x.n)}× ${shortModel(x.model)}</span>`)}</span>` },
+    { key: 'wide', label: 'Widebodies', align: 'right', render: (r) => (r.wide ? num(r.wide) : '—') },
+    { key: 'age', label: 'Avg age', align: 'right', render: (r) => yrs(r.age) },
+    { key: 'blockDay', label: 'Hours a day', align: 'right', render: (r) => (r.blockDay == null ? '—' : num(r.blockDay, 1)) },
+    { key: 'leased', label: 'Leased', align: 'right', render: (r) => (r.leased ? `${num(r.leased)} (${pct(r.leased / Math.max(1, r.n))})` : '—') },
+    { key: 'onOrder', label: 'On order', align: 'right', render: (r) => (r.onOrder ? html`<b>${num(r.onOrder)}</b>` : '—') },
+  ];
+  const bands = SIZE_BANDS.map((b, i) => ({ key: b.key, name: b.name, color: seriesColor(i) }));
+  const barData = fleetRows.map((r) => ({ label: r.a.code, values: Object.fromEntries(SIZE_BANDS.map((b) => [b.key, r.a.fleetDetail.reduce((s, x) => s + (aircraft(x.model) && b.test(aircraft(x.model)) ? x.n : 0), 0)])) }));
+  const makers = new Map(); for (const t of types) makers.set(t.m.maker, (makers.get(t.m.maker) || 0) + t.n);
+
+  return html`<div class="col">
+    <div class="tiles">
+      <${KpiTile} label="Aircraft in the game" value=${num(total)} sub=${`${num(flying)} flying a timetable · ${plural('airline', airlines.length)}`} tip=${tip('Aircraft in the game', 'Every aircraft owned or leased by the airlines in this game.', ['Flying a timetable', num(flying)], ['Idle or spare', num(total - flying)])} />
+      <${KpiTile} label="Your share" value=${pct(total ? myN / total : 0)} sub=${`${num(myN)} of ${num(total)}`} />
+      <${KpiTile} label="Average age" value=${yrs(avgAge)} sub=${`yours ${yrs(me.fleet?.length ? me.fleet.reduce((s, p) => s + (p.age || 0), 0) / me.fleet.length : null)}`} />
+      <${KpiTile} label="Types in service" value=${num(types.filter((t) => t.n > 0).length)} sub=${[...makers.entries()].sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, v]) => `${k} ${pct(v / Math.max(1, total))}`).join(' · ')} />
+      <${KpiTile} label="On order" value=${num(onOrder)} sub=${`leased ${pct(total ? leased / total : 0)} of the fleet`} tip=${tip('On order', 'New aircraft the airlines have ordered and not yet received. Order books are public.')} />
+    </div>
+    <div class="grid">
+      <div class="c7"><${Panel} title="Fleets by airline" sub="aircraft by size"><${StackedBars} data=${barData} keys=${bands} height=${220} /><//></div>
+      <div class="c5"><${Panel} title="Most flown types" sub="aircraft in service, all airlines"><${BarChart} horizontal=${true} data=${types.slice(0, 8).map((t) => ({ label: shortModel(t.id), value: t.n, color: t.mine ? 'var(--accent-2)' : undefined }))} height=${220} onPick=${(d) => { const t = types.find((x) => shortModel(x.id) === d.label); if (t) pick(t.id); }} /><div class="muted xs mt-1">Highlighted: types you fly.</div><//></div>
+    </div>
+    <${Panel} flush=${true} title=${by === 'types' ? 'By aircraft type' : 'By airline'} sub=${by === 'types' ? 'click a type for who flies it' : null}
+      actions=${html`<${PillTabs} small=${true} value=${by} onChange=${setBy} tabs=${[{ id: 'types', label: 'By type' }, { id: 'airlines', label: 'By airline' }]} />`}>
+      ${by === 'types' ? html`<${DataTable} rows=${types} columns=${typeCols} defaultSort=${{ key: 'n', dir: 'desc' }} onRowClick=${(r) => pick(r.id)} activeKey=${sel} />`
+        : html`<${DataTable} rows=${fleetRows} columns=${airCols} defaultSort=${{ key: 'n', dir: 'desc' }} />`}
+    <//>
+    ${cur && by === 'types' && html`<${Panel} title=${cur.m.name} sub=${`${cur.m.maker} · ${cur.m.cat === 'WB' ? 'widebody' : 'narrowbody'} · ${prod(cur.m)}`} actions=${html`<${Btn} small=${true} kind="ghost" onClick=${() => pick(cur.id)}>Close<//>`}>
+      <div class="row nowrap" style="align-items:flex-start;gap:16px;flex-wrap:wrap">
+        <${PlaneIcon} model=${cur.id} width=${120} />
+        <dl class="dl" style="min-width:220px">
+          <dt>Typical seats</dt><dd>${num(cur.m.seats)}</dd><dt>Range</dt><dd>${num(cur.m.range)} nm</dd><dt>Cruise</dt><dd>${num(cur.m.speed)} kt</dd>
+          <dt>Fuel</dt><dd>${num(cur.m.fuel)} kg an hour</dd><dt>Cockpit</dt><dd>${cur.m.crew} crew</dd>
+        </dl>
+        <div class="grow" style="min-width:0">
+          <${DataTable} rows=${cur.by.map((x) => ({ ...x, id: x.airline.id }))} defaultSort=${{ key: 'n', dir: 'desc' }} columns=${[
+            { key: 'name', label: 'Airline', sort: (r) => r.airline.name, render: (r) => html`<${AirlineTag} airline=${r.airline} />` },
+            { key: 'n', label: 'Aircraft', align: 'right', render: (r) => html`<b>${num(r.n)}</b>${r.idle ? html`<span class="muted xs"> · ${num(r.idle)} idle</span>` : ''}` },
+            { key: 'seats', label: 'Seats each', align: 'right', render: (r) => num(r.seats) },
+            { key: 'age', label: 'Age', align: 'right', render: (r) => html`${yrs(r.age)}<div class="muted xs">${yrs(r.youngest)}–${yrs(r.oldest)}</div>` },
+            { key: 'blockDay', label: 'Hours a day', align: 'right', render: (r) => (r.blockDay == null ? '—' : num(r.blockDay, 1)) },
+            { key: 'leased', label: 'Leased', align: 'right', render: (r) => (r.leased ? num(r.leased) : '—') },
+            { key: 'onOrder', label: 'On order', align: 'right', render: (r) => (r.onOrder ? html`<b>${num(r.onOrder)}</b><div class="muted xs">first ${dateShort(r.nextDelivery)}</div>` : '—') },
+          ]} />
+        </div>
+      </div>
+    <//>`}
   </div>`;
 }
