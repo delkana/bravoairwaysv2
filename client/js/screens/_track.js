@@ -276,7 +276,7 @@ export function dayProfile(data, wd, hidden, sizes) {
 /** "GW19" / "GAT19" (the IATA / ICAO preference) */
 export const flightLabel = (f) => `${airlineCode(f.al)}${f.no}`;
 export const cityOf = (id) => airport(id)?.city || id;
-/** the address of a selection: #/<game>/track[/flight/GW19[/STL]] or [/airport/STL] */
+/** the address of a selection: #/<game>/track[/flight/GW19[/STL]] or [/airport/STL] (other screens also link to [/tail/N101GW]) */
 export function trackHref(sel, data) {
   if (sel?.flight) {
     const f = sel.flight, dup = (data?.byKey.get(f.key) || []).length > 1;
@@ -289,6 +289,10 @@ export function trackHref(sel, data) {
 export function parseTrackArgs(args, data, T) {
   const a = (args || []).map((s) => String(s).split('?')[0]);
   if (a[0] === 'airport' && a[1]) { const id = findAirport(a[1]); return id ? { airport: id } : { bad: `No airport ${a[1].toUpperCase()} in this world.` }; }
+  if (a[0] === 'tail' && a[1] && data) {
+    const list = data.byReg.get(a[1]) || data.byReg.get(a[1].toUpperCase());
+    return list?.length ? { flight: pickNearest(list, T) } : { bad: `${a[1].toUpperCase()} is not flying this month.` };
+  }
   if (a[0] === 'flight' && a[1] && data) {
     const f = findFlight(data, a[1], a[2] ? findAirport(a[2]) : null, T);
     return f ? { flight: f } : { bad: `Flight ${a[1].toUpperCase()} does not operate this month.` };

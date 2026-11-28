@@ -3,8 +3,11 @@
 // (cached on the server, refetched when the game changes) and the static airport data. Positions, altitudes and speeds are estimates.
 // Deep links: #/<game>/track · #/<game>/track/flight/<airline code><number>[/<origin>] · #/<game>/track/airport/<IATA>
 import { html, useState, useEffect, useMemo, useRef, useLayoutEffect } from '/vendor/preact.mjs';
-import { api, go, href, airport, apCode, apCodeAlt, airlineCode, useCodeMode, num, durMin, hhmm, plural, local, daysMaskLabel, yearOf, monthOf, pct } from '../lib.js';
-import { cx, tip, Btn, TailFin, EmptyState, Spinner } from '../ui.js';
+import { api, go, href, airport, apCode, apCodeAlt, airlineCode, useCodeMode, num, durMin, hhmm, plural, local, daysMaskLabel, yearOf, monthOf, pct, getStore, airlineById } from '../lib.js';
+import { cx, tip, Btn, TailFin, EmptyState, Spinner, pairHref } from '../ui.js';
+/** the player's airline in this game, if they have one (the tracker is open to everyone in the game) */
+const myAirline = () => getStore()?.game?.me || null;
+const flies = (me, a, b) => (me?.routes || []).some((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a));
 import { PlaneIcon } from '../gfx.js';
 import { tzOf } from './_nsf.js';
 import { iso, addDays, weekdayOf, bookingWindow, navTo, clockText, MON } from './_book.js';
@@ -279,7 +282,7 @@ function FlightPanel({ store, data, f, T, follow, setFollow, onClose, onSelect, 
       <${TailFin} airline=${f.al} size=${34} />
       <div class="t">
         <h2><span class="code">${ident}</span>${f.sections > 1 && html`<span class="badge" data-tip="Two aircraft leave together on this departure; their seats are sold as one flight.">×${f.sections}</span>`}</h2>
-        <span class="sub ellipsis" data-tip=${tip(f.al.name, [f.al.code, f.al.icao, f.al.callsign && `“${f.al.callsign}”`].filter(Boolean).join(' · '), callsign && ['Radio callsign', callsign])}>${f.al.name}${callsign ? html` · <span class="muted">“${callsign}”</span>` : ''}</span>
+        <span class="sub ellipsis" data-tip=${tip(f.al.name, [f.al.code, f.al.icao, f.al.callsign && `“${f.al.callsign}”`].filter(Boolean).join(' · '), callsign && ['Radio callsign', callsign], airlineById(f.al.id) && { note: 'Click: its profile in Industry' })}>${airlineById(f.al.id) ? html`<a class="linkcode" href=${href('industry', 'standings', f.al.id)}>${f.al.name}</a>` : f.al.name}${callsign ? html` · <span class="muted">“${callsign}”</span>` : ''}</span>
       </div>
       <button type="button" class="trk-x" aria-label="Close" data-tip="Close (the flight stays on the map)" onClick=${onClose}>×</button>
     </header>
@@ -297,7 +300,7 @@ function FlightPanel({ store, data, f, T, follow, setFollow, onClose, onSelect, 
     </div>
     ${f.wp && html`<${RouteFixes} f=${f} x=${x} landed=${stat.id === 'landed'} />`}
     <div class="trk-prog-t small">
-      <span>${x ? html`<b>${durMin(e)}</b> ago · <span class="num">${num(x.flown)} mi</span>` : inst && stat.id === 'landed' ? html`flew <b>${durMin(f.dur)}</b>` : html`block <b>${durMin(f.dur)}</b>`}</span>
+      <span>${x ? html`<b>${durMin(e)}</b> ago · <span class="num">${num(x.flown)} mi</span>` : inst && stat.id === 'landed' ? html`flew <b>${durMin(f.dur)}</b>` : html`<span data-tip=${tip('Block time', 'Gate to gate: from pushing back at the origin to parking at the destination, taxiing included. The timetable is built on it.')}>block <b>${durMin(f.dur)}</b></span>`}</span>
       <span class="r">${x ? html`<b>${durMin(f.dur - e)}</b> to go · <span class="num">${num(x.left)} mi</span>` : html`<span class="num">${num(distMi)} mi</span>`}</span>
     </div>
     ${inst && html`<div class="trk-times">${timeBlock(f.from, inst.depAbs, 'Scheduled departure')}${timeBlock(f.to, inst.arrAbs, 'Scheduled arrival')}</div>`}
@@ -311,6 +314,7 @@ function FlightPanel({ store, data, f, T, follow, setFollow, onClose, onSelect, 
       ${air ? html`<button type="button" class=${cx('chip', follow && 'on')} aria-pressed=${String(follow)} data-tip=${follow ? 'Stop following: the map stays where it is' : 'Follow: keep the map centred on this aircraft (a drag stops it)'} onClick=${() => setFollow(!follow)}>${follow ? '◉ Following' : '◎ Follow'}</button>`
         : html`<button type="button" class="chip" data-tip="Move the clock to just after this flight’s next take-off and follow it" onClick=${jump}>▶ Watch it fly</button>`}
       <button type="button" class="chip" data-tip="Centre the map on this flight" onClick=${() => center(f)}>⌖ Show on map</button>
+      ${myAirline() && (() => { const mine = flies(myAirline(), f.from, f.to); return html`<a class="chip" href=${pairHref(f.from, f.to)} data-tip=${tip(mine ? 'Your route' : `The ${apCode(f.from)}–${apCode(f.to)} market`, mine ? 'Your route on this pair: results, fares and history.' : 'The market on this pair: its size, the business share, who flies it and the seasons.')}>${mine ? 'Your route' : 'Market'}</a>`; })()}
       ${book && html`<a class="chip" href=${book.url} data-tip=${tip('Book this flight', `Bravo Travel: ${apCode(f.from)} → ${apCode(f.to)} on the first ${WD_LONG[weekdayOf(book.date)]} of ${MON[book.date.m]} ${book.date.y}, the same weekday as this departure.`, { note: 'Nothing is bought: it is a window on the game’s fares.' })}>Book this flight</a>`}
       ${plane && html`<button type="button" class="chip" data-tip=${tip('Open in Network', `${f.reg}’s timetable in the tail editor.`)} onClick=${() => go('network', 'tail', plane.id)}>Open in Network</button>`}
     </div>
@@ -320,7 +324,7 @@ function FlightPanel({ store, data, f, T, follow, setFollow, onClose, onSelect, 
       <dt>Seats</dt><dd class="num">${num(f.seats * f.sections)}${f.sections > 1 ? html` <span class="muted">(${f.sections} × ${num(f.seats)})</span>` : ''}</dd>
       <dt>Operates</dt><dd><span class="trk-days" data-tip=${daysMaskLabel(f.days)}>${WD.map((d, i) => html`<i key=${d} class=${cx(f.days & (1 << i) && 'on')}>${d[0]}</i>`)}</span> <span class="muted small">${daysMaskLabel(f.days)}</span></dd>
       <dt>Distance</dt><dd class="num">${num(distMi)} mi <span class="muted">· ${num(distMi * NM_PER_MI)} nm</span></dd>
-      <dt>Cruise (est.)</dt><dd>${feet(f.prof.cruise)}</dd>
+      <dt data-tip=${tip('Cruise (estimated)', 'The cruising level the flight would file, estimated from the aircraft type and the distance: higher on longer flights, lower for turboprops.')}>Cruise (est.)</dt><dd>${feet(f.prof.cruise)}</dd>
     </dl>
     ${rot.length > 1 && html`<div class="trk-rot">
       <h4>${f.reg} today <span class="muted">· ${plural('flight', rot.length)}</span></h4>
@@ -362,6 +366,9 @@ function AirportBoard({ data, id, T, side, setSide, onClose, onSelect, center })
       <span data-tip=${tip('Local time', `${a?.city} · ${utcOffset(tz)}. The boards show this local day.`)}><b class="num">${T24(T + tz)}</b> local · ${localWd(T, id)}</span>
       ${st ? html`<span class="muted">${plural('departure', dep.length)} · ${plural('arrival', arr.length)} today</span>` : html`<span class="muted">No player airline flies here</span>`}
       <button type="button" class="linkbtn small" data-tip="Centre the map on this airport" onClick=${() => center(id)}>Show on map</button>
+      ${myAirline() && html`<a class="linkbtn small" href=${href('network', id)} data-tip=${tip(`${apCode(id)} on the Network map`, 'Its card: your station there, gates, runways and the round-trip tools.')}>Network</a>
+        <a class="linkbtn small" href=${href('markets', id)} data-tip=${tip(`Markets from ${apCode(id)}`, 'Every destination from here, and the airport’s gates, slots, runways and changes.')}>Markets</a>
+        ${myAirline().stations?.[id] && html`<a class="linkbtn small" href=${href('schedule', id)} data-tip=${tip(`Your day at ${apCode(id)}`, 'Bank times, gates in use, runway use and every aircraft through here.')}>Schedule</a>`}`}
     </div>
     <div class="pilltabs sm trk-board-tabs" role="tablist" aria-label="Board">
       <button type="button" role="tab" aria-selected=${String(side !== 'arr')} data-tip=${`Flights leaving ${apCode(id)} on this local day`} onClick=${() => setSide('dep')}>Departures <span class="num muted">${dep.length}</span></button>

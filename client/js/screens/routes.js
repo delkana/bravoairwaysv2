@@ -566,7 +566,7 @@ function Planner({ store, args }) {
           ${sug.loading && !sug.data && html`<div class="empty"><${Spinner} /></div>`}
           ${sug.error && html`<div class="empty">${sug.error}</div>`}
           ${sug.data && ideas.length === 0 && html`<${EmptyState} title="No ideas right now" text="The advisor proposes routes it expects to add profit across the network with an aircraft type you already fly." />`}
-          ${ideas.map((it, i) => html`<div class="rc-idea" key=${i}><div class="grow"><div class="strong"><${Pair} a=${it.plan.a} b=${it.plan.b} /> <span class="dim" style="font-weight:400">${airport(it.plan.b)?.city}</span></div><div class="dim small">${it.why}</div></div>
+          ${ideas.map((it, i) => html`<div class="rc-idea" key=${i}><div class="grow"><div class="strong"><${Pair} a=${it.plan.a} b=${it.plan.b} link=${true} /> <span class="dim" style="font-weight:400">${airport(it.plan.b)?.city}</span></div><div class="dim small">${it.why}</div></div>
             <div class="col tight" style="align-items:flex-end;flex:none">${it.value > 0 && html`<span class="num small pos" data-tip=${tx('Advisor’s estimate', 'The change in monthly contribution across your whole network if you fly this route with the suggested aircraft, once it is established.')}>≈ ${money(it.value, { sign: true })}/mo</span>`}<${Btn} small=${true} tipPos="left" tip=${`Fill the planner with ${pairCode(it.plan.a, it.plan.b)}${it.plan.model ? ` and the ${aircraftName(it.plan.model)}` : ''}. Nothing is scheduled.`} onClick=${() => go('routes', 'plan', it.plan.a, it.plan.b, it.plan.model)}>Plan<//></div></div>`)}
         <//>
       </div>

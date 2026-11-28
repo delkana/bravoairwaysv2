@@ -1,7 +1,7 @@
 // Bravo Airways v2 — shared UI components (Preact + htm, no build step). See client/README.md for props.
 import { html, useState, useEffect, useLayoutEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { toast, subscribeToasts, dismissToast, money, num, pct, airports, aircraftTypes, airport, aircraft, airlineById, countdown, useNow,
-  useCodeMode, setCodeMode, apCode, apCodeAlt, airlineCode, airlineIdent, airportLabel, dateOf, moneyFx, moneySym } from './lib.js';
+  useCodeMode, setCodeMode, apCode, apCodeAlt, airlineCode, airlineIdent, airportLabel, dateOf, moneyFx, moneySym, href, getStore } from './lib.js';
 
 export { toast };
 
@@ -465,13 +465,30 @@ export function Money({ value, signed, plain, class: cls }) {
  * Code: monospace code (airport, tail number, type). props: children, tip, ap (an airport id: shown in the chosen IATA / ICAO code,
  * with the city and the other code as the tooltip — `<${Code} ap=${id} />`)
  */
-export const Code = ({ children, tip, ap, class: cls }) => (ap != null
-  ? html`<span class=${cx('code', cls)} data-tip=${(tip ?? apTip(ap)) || undefined}>${apCode(ap) || '—'}</span>`
+// link (optional) on Code, Pair and AirlineTag: the tag becomes a link — an airport to its card on the Network map, a pair to your
+// route on it (or its market when you do not fly it), an airline to its profile in Industry. A click on the link does not also
+// trigger the row it sits in.
+const stop = (e) => e.stopPropagation();
+const noteFor = (text, note) => (text ? `${text}
+~ ${note}` : `~ ${note}`);
+/** where a click on a route pair goes: your route when you fly it, else the market */
+export function pairHref(a, b) {
+  const r = (getStore()?.game?.me?.routes || []).find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  return r ? href('routes', r.id) : href('markets', a, b);
+}
+export const Code = ({ children, tip, ap, class: cls, link }) => (ap != null
+  ? link ? html`<a class=${cx('code linkcode', cls)} href=${href('network', ap)} onClick=${stop} data-tip=${noteFor(tip ?? apTip(ap), 'Click: its card on the Network map')}>${apCode(ap) || '—'}</a>`
+    : html`<span class=${cx('code', cls)} data-tip=${(tip ?? apTip(ap)) || undefined}>${apCode(ap) || '—'}</span>`
   : html`<span class=${cx('code', cls)} data-tip=${tip || undefined}>${children}</span>`);
 /** tooltip text for an airport code: "St. Louis · KSTL" (the city and the code that is not on screen) */
 export const apTip = (id) => { const a = airport(id); return a ? [a.city, apCodeAlt(id)].filter(Boolean).join(' · ') : undefined; };
 /** Pair: a route pair in the chosen codes, "STL–DCA" / "KSTL–KDCA". props: a, b (airport ids), sep, class */
-export const Pair = ({ a, b, sep = '–', class: cls }) => html`<span class=${cx('code-pair', cls)}><span class="code">${apCode(a)}</span><span class="dash">${sep}</span><span class="code">${apCode(b)}</span></span>`;
+export const Pair = ({ a, b, sep = '–', class: cls, link }) => {
+  const inner = html`<span class="code">${apCode(a)}</span><span class="dash">${sep}</span><span class="code">${apCode(b)}</span>`;
+  if (!link) return html`<span class=${cx('code-pair', cls)}>${inner}</span>`;
+  const mine = (getStore()?.game?.me?.routes || []).some((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  return html`<a class=${cx('code-pair linkcode', cls)} href=${pairHref(a, b)} onClick=${stop} data-tip=${noteFor(`${airport(a)?.city || a} – ${airport(b)?.city || b}`, mine ? 'Click: your route' : 'Click: the market')}>${inner}</a>`;
+};
 
 /** CodeToggle: the segmented "IATA | ICAO" control for the display-code preference (per browser; ids and links stay IATA). props: small, tipPos */
 export function CodeToggle({ small = true, tipPos = 'left' }) {
@@ -530,11 +547,14 @@ export function airlineTip(a, opts = {}) {
 }
 
 /** AirlineTag: tail-fin badge + airline name. props: id (looked up in the open game) or airline (public record), code (show the IATA / ICAO code too, per the display preference), fin (false = the old 4px colour bar), tip (false = no tooltip; default: the airline's profile) */
-export function AirlineTag({ id, airline, code, fin = true, tip: help }) {
+export function AirlineTag({ id, airline, code, fin = true, tip: help, link }) {
   const a = airline || airlineById(id);
   if (!a) return html`<span class="muted">${id || '—'}</span>`;
   const full = a.id ? airlineById(a.id) || a : a; // a row that only carries a name and colour still gets the full profile when the airline is in the game
-  return html`<span class="airline-tag" data-tip=${help === false ? undefined : help || airlineTip(full) || undefined}>${fin ? html`<${TailFin} airline=${a} size=${16} />` : html`<span class="sw" style=${{ background: a.color }}></span>`}<span class="ellipsis">${a.name}</span>${code && airlineCode(a) && html`<span class="code muted">${airlineCode(a)}</span>`}</span>`;
+  const inner = html`${fin ? html`<${TailFin} airline=${a} size=${16} />` : html`<span class="sw" style=${{ background: a.color }}></span>`}<span class="ellipsis">${a.name}</span>${code && airlineCode(a) && html`<span class="code muted">${airlineCode(a)}</span>`}`;
+  const t = help === false ? undefined : help || airlineTip(full) || undefined;
+  if (link && full.id && airlineById(full.id)) return html`<a class="airline-tag linkcode" href=${href('industry', 'standings', full.id)} onClick=${stop} data-tip=${noteFor(t, 'Click: its profile in Industry')}>${inner}</a>`;
+  return html`<span class="airline-tag" data-tip=${t}>${inner}</span>`;
 }
 
 /** CopyCode: a chip that copies its code to the clipboard. props: code, label */
@@ -578,9 +598,11 @@ const cmp = (a, b) => (a == null && b == null ? 0 : a == null ? 1 : b == null ? 
  * props: columns [{key, label, align 'right'|'center', format(value,row), sort (false | fn(row) → value), render(row,i) → vnode, width, tip (header tooltip: what the column measures; `title` is the older name), class}],
  * rows, rowKey ('id' | fn), sortable (default true), defaultSort {key, dir:'asc'|'desc'}, onRowClick(row), activeKey (highlighted row key),
  * selectable + selected (Set of keys) + onSelect(Set) (uncontrolled if omitted), toolbar(selectedRows, clear) → vnode shown while rows are selected,
- * maxHeight (px: scrolls inside), empty (text or vnode), footer (row object rendered with the same columns), rowClass(row), roomy, pageSize (default 500)
+ * maxHeight (px: scrolls inside), empty (text or vnode), footer (row object rendered with the same columns), rowClass(row), roomy, pageSize (default 500),
+ * groupBy(row) → key + groupHead(key, rows) → vnode (rows are shown under a header per group, sorted inside it; groupOrder: keys in order),
+ * collapsed (Set of group keys) + onCollapse(Set): groups folded to their header
  */
-export function DataTable({ columns = [], rows = [], rowKey = 'id', sortable = true, defaultSort, onRowClick, activeKey, selectable, selected, onSelect, toolbar, maxHeight, empty = 'Nothing to show.', footer, rowClass, roomy, pageSize = 500, class: cls }) {
+export function DataTable({ columns = [], rows = [], rowKey = 'id', sortable = true, defaultSort, onRowClick, activeKey, selectable, selected, onSelect, toolbar, maxHeight, empty = 'Nothing to show.', footer, rowClass, roomy, pageSize = 500, groupBy, groupHead, groupOrder, collapsed, onCollapse, class: cls }) {
   const cols = columns.filter(Boolean);
   const [sort, setSort] = useState(defaultSort || null);
   const [ownSel, setOwnSel] = useState(() => new Set());
@@ -609,6 +631,23 @@ export function DataTable({ columns = [], rows = [], rowKey = 'id', sortable = t
   const cell = (c, r, i) => (c.render ? c.render(r, i) : c.format ? c.format(r?.[c.key], r) : r?.[c.key] ?? '—');
   const tdc = (c) => cx(c.align === 'right' && 'r', c.align === 'center' && 'c', c.class);
   const selRows = selectable && sel.size ? (rows || []).filter((r, i) => sel.has(keyOf(r, i))) : [];
+  const rowEl = (r, i) => { const k = keyOf(r, i); return html`<tr key=${k} class=${cx(onRowClick && 'clickable', activeKey != null && k === activeKey && 'active', selectable && sel.has(k) && 'selected', rowClass?.(r))}
+    onClick=${onRowClick ? (e) => { if (e.target.closest('button, a, input, select, label')) return; onRowClick(r); } : undefined}>
+    ${selectable && html`<td class="sel"><input type="checkbox" aria-label="Select row" checked=${sel.has(k)} onChange=${() => toggle(k)} /></td>`}
+    ${cols.map((c) => html`<td key=${c.key} class=${tdc(c)}>${cell(c, r, i)}</td>`)}
+  </tr>`; };
+  // groups: a header row per group (fold, select the group), its rows under it in the table's sort order
+  const groups = groupBy ? (() => {
+    const m = new Map(); shown.forEach((r, i) => { const g = groupBy(r); (m.get(g) || m.set(g, []).get(g)).push([r, i]); });
+    const order = groupOrder ? groupOrder.filter((g) => m.has(g)).concat([...m.keys()].filter((g) => !groupOrder.includes(g))) : [...m.keys()];
+    return order.map((g) => [g, m.get(g)]);
+  })() : null;
+  const fold = (g) => { const s = new Set(collapsed || []); if (s.has(g)) s.delete(g); else s.add(g); onCollapse?.(s); };
+  const groupEl = ([g, list]) => { const ks = list.map(([r, i]) => keyOf(r, i)), n = ks.filter((k) => sel.has(k)).length, shut = !!collapsed?.has(g);
+    return html`<tr key=${'g:' + g} class="dt-group">
+      ${selectable && html`<td class="sel"><input type="checkbox" aria-label="Select the group" checked=${n === ks.length} indeterminate=${n > 0 && n < ks.length} onChange=${(e) => { const s = new Set(sel); for (const k of ks) { if (e.target.checked) s.add(k); else s.delete(k); } setSel(s); }} /></td>`}
+      <td colspan=${cols.length}><button type="button" class="dt-fold" aria-expanded=${String(!shut)} onClick=${() => fold(g)}><span class="arrow" aria-hidden="true">${shut ? '▸' : '▾'}</span>${groupHead ? groupHead(g, list.map((x) => x[0])) : g}</button></td>
+    </tr>${shut ? null : list.map(([r, i]) => rowEl(r, i))}`; };
   return html`<div class=${cx('dt-box', cls)}>
     ${selectable && toolbar && selRows.length > 0 && html`<div class="dt-toolbar"><b>${selRows.length} selected</b>${toolbar(selRows, () => setSel(new Set()))}<span class="spacer"></span><button type="button" class="linkbtn" onClick=${() => setSel(new Set())}>Clear</button></div>`}
     <div class="table-wrap" style=${maxHeight ? { maxHeight: maxHeight + 'px' } : null}>
@@ -621,11 +660,7 @@ export function DataTable({ columns = [], rows = [], rowKey = 'id', sortable = t
             onClick=${() => clickSort(c)} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clickSort(c); } }}><span class="th-l">${c.label}</span>${can && html`<span class="arrow" aria-hidden="true">${on && sort.dir === 'asc' ? '▴' : '▾'}</span>`}</th>`; })}
         </tr></thead>
         <tbody>
-          ${shown.map((r, i) => { const k = keyOf(r, i); return html`<tr key=${k} class=${cx(onRowClick && 'clickable', activeKey != null && k === activeKey && 'active', selectable && sel.has(k) && 'selected', rowClass?.(r))}
-            onClick=${onRowClick ? (e) => { if (e.target.closest('button, a, input, select, label')) return; onRowClick(r); } : undefined}>
-            ${selectable && html`<td class="sel"><input type="checkbox" aria-label="Select row" checked=${sel.has(k)} onChange=${() => toggle(k)} /></td>`}
-            ${cols.map((c) => html`<td key=${c.key} class=${tdc(c)}>${cell(c, r, i)}</td>`)}
-          </tr>`; })}
+          ${groups ? groups.map(groupEl) : shown.map(rowEl)}
         </tbody>
         ${footer && shown.length > 0 && html`<tfoot><tr>${selectable && html`<td></td>`}${cols.map((c) => html`<td key=${c.key} class=${tdc(c)}>${footer[c.key] === undefined ? '' : c.format && typeof footer[c.key] !== 'string' ? c.format(footer[c.key], footer) : footer[c.key]}</td>`)}</tr></tfoot>`}
       </table>

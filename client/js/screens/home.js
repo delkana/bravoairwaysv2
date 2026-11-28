@@ -1,7 +1,7 @@
 // Home: the check-in page. While you were away · Needs you · Suggested moves · KPI tiles · P&L waterfall · Inbox · News.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { api, go, href, planRoute, local, money, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, airport, aircraft, plural, sum, apCode } from '../lib.js';
-import { cx, Panel, Btn, PillTabs, Badge, KpiTile, Sparkline, Waterfall, TrendChart, Legend, SERIES, Why, EmptyState, Spinner, confirmDialog, TailFin, tip as tipText } from '../ui.js';
+import { cx, Panel, Btn, PillTabs, Badge, KpiTile, Sparkline, Waterfall, TrendChart, Legend, SERIES, Why, EmptyState, Spinner, confirmDialog, TailFin, tip as tipText, Code, Pair } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
 import { draftFlow } from './_draft.js';
 import { DeputyPresets } from './_renew.js';
@@ -26,7 +26,31 @@ function recapOf(key, t) {
 }
 
 const AWAY_KINDS = new Set(['deputy', 'docket', 'people', 'finance', 'labor']);
-const KIND_LABEL = { ops: 'Operations', deputy: 'Deputies', docket: 'Docket', people: 'People', labor: 'People', finance: 'Finance', fleet: 'Fleet', trade: 'Trades', commercial: 'Commercial', info: 'Info' };
+const KIND_LABEL = { ops: 'Operations', deputy: 'Deputies', docket: 'Docket', people: 'People', labor: 'People', finance: 'Finance', fleet: 'Fleet', trade: 'Trades', commercial: 'Commercial', info: 'Info', milestone: 'Milestone', eas: 'Docket' };
+/** what each kind of message is about (the badge's tooltip) */
+const KIND_TIP = { ops: 'Operations: timetables, stations, gates, slots, airports and anything stopping flights from operating.', deputy: 'Your deputies: what they did for you this month (fares, frequencies, aircraft, renewals) under the orders you gave them.',
+  docket: 'The docket: your bids for slots, rights, Essential Air Service contracts and alliance seats, and how they went.', people: 'People: your unions, contracts, morale and strikes.', labor: 'People: your unions, contracts, morale and strikes.',
+  finance: 'Finance: cash, loans, credit, dividends and lenders.', fleet: 'Fleet: deliveries, leases, checks, sales and the aircraft market.', trade: 'Trades: offers between airlines.', milestone: 'A milestone your airline has reached: firsts, sizes and records. They also appear in the news.', eas: 'Essential Air Service: your subsidy contracts.', commercial: 'Commercial: fares, products and the market.', info: 'For your information.' };
+/** where a kind of message is dealt with: [screen, sub, link text] */
+const KIND_GO = { trade: ['industry', 'trades', 'Review'], docket: ['industry', 'docket', 'Docket'], people: ['people', null, 'People'], labor: ['people', null, 'People'], finance: ['finance', null, 'Finance'], fleet: ['fleet', null, 'Fleet'] };
+// airport codes and route pairs in a message (the server writes them as IATA ids) become links: an airport to its Network card,
+// a pair to your route or its market. CAN and DAY are airports too, but only linked inside a pair.
+const AP_RE = /\b([A-Z]{3})(?:[–-]([A-Z]{3}))?\b/g;
+const SINGLE_SKIP = new Set(['CAN', 'DAY']);
+function MsgText({ text }) {
+  const out = []; let last = 0;
+  for (const m of String(text || '').matchAll(AP_RE)) {
+    const [all, a, b] = m;
+    if (b ? !(airport(a) && airport(b)) : !airport(a) || SINGLE_SKIP.has(a)) continue;
+    out.push(text.slice(last, m.index), b ? html`<${Pair} a=${a} b=${b} link=${true} />` : html`<${Code} ap=${a} link=${true} />`);
+    last = m.index + all.length;
+  }
+  out.push(String(text || '').slice(last));
+  return html`${out}`;
+}
+/** a message's badge (with what the kind means) and, for some kinds, a link to where it is dealt with */
+const kindBadge = (x) => html`<${Badge} kind=${x.pri >= 3 ? 'bad' : x.pri === 2 ? 'warn' : undefined} tip=${KIND_TIP[x.kind]}>${KIND_LABEL[x.kind] || x.kind}<//>`;
+const kindGo = (x) => { const g = KIND_GO[x.kind]; return g ? html` <a class="linkcode xs" href=${href(g[0], g[1])}>${g[2]} →</a>` : null; };
 const NEWS_KIND = { airline: 'Airlines', market: 'Aircraft market', regulation: 'Regulation', shock: 'Economy', docket: 'Docket', info: 'Game', tech: 'Technology', milestone: 'Milestone', local: 'Local event' };
 const M3 = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -72,7 +96,7 @@ function Away({ st }) {
       ${last && html`<div class="col tight" style="min-width:120px" tabindex="0" data-tip=${gloss('stake', ['At the start of this stretch', num((before || rows[0]).idx)], ['Now', num(last.idx)])}><span class="muted small">Stake index</span><span class="big strong num">${num((before || rows[0]).idx)} → ${num(last.idx)}</span><span class="muted xs">load factor ${pct(sum(rows, (r) => r.rpm) / Math.max(1, sum(rows, (r) => r.asm)))}</span></div>`}
     </div>`}
     ${bullets.length > 0 && html`<ul class="plain list mt-3" style="margin-left:calc(-1 * var(--sp-3));margin-right:calc(-1 * var(--sp-3))">
-      ${bullets.slice(0, 8).map((x, i) => html`<li key=${i}><span class="when">${dateShort(x.t)}</span><${Badge} kind=${x.pri >= 3 ? 'bad' : x.pri === 2 ? 'warn' : undefined}>${KIND_LABEL[x.kind] || x.kind}<//><span class="grow">${x.text}</span></li>`)}
+      ${bullets.slice(0, 8).map((x, i) => html`<li key=${i}><span class="when">${dateShort(x.t)}</span>${kindBadge(x)}<span class="grow"><${MsgText} text=${x.text} />${kindGo(x)}</span></li>`)}
     </ul>`}
     ${(bullets.length > 8 || others > 0) && html`<div class="muted small mt-2">${bullets.length > 8 ? `${bullets.length - 8} more from your deputies, the docket, people and finance. ` : ''}${others > 0 ? `${plural('other message', others)} in the inbox below.` : ''}</div>`}
   <//>`;
@@ -522,7 +546,7 @@ function Inbox({ store, focus }) {
     actions=${inbox.length > 0 && html`<${Btn} small=${true} kind="ghost" tip=${tipText('Clear the inbox', 'Removes every message for everyone who manages this airline. Decisions, deadlines and the activity log are not affected.', { note: 'Cannot be undone; you are asked to confirm.' })} tipPos="left" onClick=${clear}>Clear<//>`}>
     ${kinds.length > 1 && html`<div style="padding:8px 12px 0;overflow-x:auto"><${PillTabs} small=${true} tabs=${[{ id: 'all', label: 'All' }, ...kinds.map((k) => ({ id: k, label: k }))]} value=${kind} onChange=${setKind} /></div>`}
     ${list.length === 0 ? html`<${EmptyState} title="Inbox is empty" text="Messages from your deputies, the docket, unions and lenders arrive here each month." />`
-      : html`<ul class="plain list scroll-y" style="max-height:420px">${list.slice(0, 80).map((x, i) => html`<li key=${i}><span class="when">${dateShort(x.t)}</span><div class="grow"><${Badge} kind=${x.pri >= 3 ? 'bad' : x.pri === 2 ? 'warn' : undefined}>${KIND_LABEL[x.kind] || x.kind}<//> <span>${x.text}</span></div></li>`)}</ul>`}
+      : html`<ul class="plain list scroll-y" style="max-height:420px">${list.slice(0, 80).map((x, i) => html`<li key=${i}><span class="when">${dateShort(x.t)}</span><div class="grow">${kindBadge(x)} <span><${MsgText} text=${x.text} />${kindGo(x)}</span></div></li>`)}</ul>`}
   <//></div>`;
 }
 

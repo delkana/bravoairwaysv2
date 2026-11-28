@@ -120,7 +120,6 @@ export function startFit(home) {
   const why = (g) => (g === 'strong' ? null : slots ? 'slots' : 'small');
   return { trunk: tf.fit, trunkWhy: tf.why, local, localWhy: why(local), startup, startupWhy: why(startup) };
 }
-export const caTrunkScale = (home) => clamp(0.6 + 0.06 * trunkFit(home).score, 0.7, 1);
 
 /** Founding creates the company and its aircraft. Hubs, routes and timetables are the player's to build. */
 export function foundAirline(game, user, o) {
@@ -140,9 +139,9 @@ export function foundAirline(game, user, o) {
   const ident = airlineIdent(game, name, code, o.icao, o.callsign);
   const nAct = game.airlines.filter((a) => !a.dead).length + 1;
   const bigN = nAct > 10 ? 10 / nAct : 1;
-  const flagScale = (ctry === 'CA' ? 0.75 : 1) * bigN; // Canadian packages are a little smaller: the home market is a tenth the size
-  // a Canadian trunk outside the largest cities gets a fleet its home market can employ (measured: at Vancouver or Calgary a third of twelve aircraft sat idle)
-  const fleetScale = flagScale * (ctry === 'CA' && arch === 'trunk' ? caTrunkScale(home) : 1);
+  const flagScale = bigN; // Canadian and US airlines start with the same package (fleet, cash, credit, gates)
+  // the headquarters city never changes the size of the starting package: a smaller city is a harder market, not a smaller airline
+  const fleetScale = flagScale;
   const scale = cpi(t) / cpi(0);
   const air = {
     id: nid(game, 'a'), name, code, icao: ident.icao, callsign: ident.callsign, color: /^#[0-9a-fA-F]{6}$/.test(o.color || '') ? o.color : '#2a78d6', ctry, home: home.id, archetype: arch, preset: preset.id, foundedT: t,

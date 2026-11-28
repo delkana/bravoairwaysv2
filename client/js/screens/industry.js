@@ -1,5 +1,5 @@
 // Industry: standings and the stake-index chart, rival benchmarking, the docket, trades, partners, news.
-import { html, useState, useMemo } from '/vendor/preact.mjs';
+import { html, useState, useMemo, useEffect } from '/vendor/preact.mjs';
 import { go, money, usd, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, airport, aircraft, airlineById, plural, groupBy, yearOf, apCode, apCodeAlt, pairCode, airportLabel, apSearch, airlineCode, getStore } from '../lib.js';
 import { cx, Panel, Btn, Tabs, PillTabs, Badge, Money, Code, AirlineTag, DataTable, LineChart, BarChart, Modal, TextField, NumberField, Select, Toggle, AirportPicker, EmptyState, confirmDialog, TailFin, airlineTip, tip as tipText } from '../ui.js';
 import { gloss, glossShort, Term } from '../glossary.js';
@@ -27,7 +27,7 @@ const lotTitle = (l) => (l?.ap && l.title && apCode(l.ap) !== l.ap ? l.title.rep
 /** tooltip of a hub code: "St. Louis · KSTL (hub)" */
 const hubTip = (h) => `${[airport(h.id)?.city || h.id, apCodeAlt(h.id)].filter(Boolean).join(' · ')} (${h.type})`;
 /** an airline's hubs and focus cities as codes in the chosen mode (focus cities dimmed) */
-const hubCodes = (a) => ((a.hubs || []).length ? (a.hubs || []).map((h, i) => html`<span key=${h.id}>${i ? ' ' : ''}<${Code} ap=${h.id} class=${h.type === 'hub' ? '' : 'muted'} tip=${hubTip(h)} /></span>`) : '—');
+const hubCodes = (a) => ((a.hubs || []).length ? (a.hubs || []).map((h, i) => html`<span key=${h.id}>${i ? ' ' : ''}<${Code} ap=${h.id} link=${true} class=${h.type === 'hub' ? '' : 'muted'} tip=${hubTip(h)} /></span>`) : '—');
 
 // ---------------------------------------------------------------------------------------------------
 // rival profile: everything the public record says about one airline, on one card
@@ -101,7 +101,7 @@ function Profile({ a, st, onClose }) {
 // ---------------------------------------------------------------------------------------------------
 // standings
 // ---------------------------------------------------------------------------------------------------
-function Standings({ st }) {
+function Standings({ st, open }) {
   const g = st.game, me = st.me, S = st.airlines || [];
   const live = S.filter((a) => !a.dead).sort((a, b) => b.idx - a.idx);
   const chart = useMemo(() => {
@@ -113,7 +113,8 @@ function Standings({ st }) {
     return { n, series, labels: (i) => dateShort(g.t - 1 - 3 * (n - 1 - i)) };
   }, [st.industry, S, g.t]);
   const decades = (st.decades || []).slice().reverse();
-  const [prof, setProf] = useState(null);
+  const [prof, setProf] = useState(open);
+  useEffect(() => { if (open) setProf(open); }, [open]); // #/…/industry/standings/<airline id> opens its profile (links from airline names elsewhere)
   const profA = prof && S.find((a) => a.id === prof);
   return html`<div class="grid">
     <${Panel} class="c7" title="Stake index" sub="What each founder's stake is worth, 100 at founding · quarterly" tip=${gloss('stake', 'The grey line is the industry benchmark: 100 at the start, growing with the airline industry’s historical margins of each period. Beating it is beating history.', { note: 'Click a name in the legend to hide its line.' })}>
@@ -139,7 +140,7 @@ function Standings({ st }) {
             <span class="t">★ ${w.title}</span><span class="strong row tight nowrap">${who ? html`<${TailFin} airline=${who} size=${16} />` : ''}<span class="ellipsis">${w.name}</span></span>${w.detail && html`<span class="d">${w.detail}</span>`}</div>`; })}</div>`}
           <${DataTable} rows=${d.rows || []} activeKey=${me?.id} sortable=${false} columns=${[
             { key: 'rank', label: '#', width: 30, render: (r, i) => i + 1 },
-            { key: 'name', label: 'Airline', render: (r) => html`<${AirlineTag} airline=${airlineById(r.id) || { name: r.name, color: 'var(--muted)' }} />${r.dead ? html` <${Badge} kind="bad">out<//>` : ''}${r.late ? html` <${Badge} tip="Joined during the decade: capped at 5 points">late<//>` : ''}` },
+            { key: 'name', label: 'Airline', render: (r) => html`<${AirlineTag} airline=${airlineById(r.id) || { name: r.name, color: 'var(--muted)' }} link=${true} />${r.dead ? html` <${Badge} kind="bad">out<//>` : ''}${r.late ? html` <${Badge} tip="Joined during the decade: capped at 5 points">late<//>` : ''}` },
             { key: 'end', label: 'Index', align: 'right', format: (v) => num(v), tip: 'Stake index at the end of the decade, averaged over its last 24 months (60 for the final decade) so one lucky month decides nothing.' },
             { key: 'growth', label: 'Growth', align: 'right', format: (v) => pct(v, 0, { sign: true }), tip: 'Growth of the stake index within the decade, measured from the greater of the airline’s own start and half the field’s median.' },
             { key: 'growthPts', label: 'Growth pts', align: 'right', format: (v) => num(v, 1), tip: 'Half the place points, for the rank by growth.' },
@@ -148,7 +149,7 @@ function Standings({ st }) {
           ]} />
         </div>`)}</div>`}
     <//>
-    ${profA && html`<${Profile} a=${profA} st=${st} onClose=${() => setProf(null)} />`}
+    ${profA && html`<${Profile} a=${profA} st=${st} onClose=${() => { setProf(null); if (open) go('industry', 'standings'); }} />`}
   </div>`;
 }
 
@@ -276,7 +277,7 @@ function Docket({ st, store }) {
   const myBids = lots.filter((l) => l.myBid);
   const cols = [
     { key: 'title', label: 'Lot', sort: (l) => lotTitle(l), render: (l) => html`<span data-tip=${gloss(LOT_GLOSS[l.kind], l.terms || null, ['This lot', lotTitle(l)])}>${lotTitle(l)}</span>` },
-    { key: 'ap', label: 'Airport', sort: (l) => apCode(l.ap) || null, render: (l) => (l.ap ? html`<${Code} ap=${l.ap} tip=${[airport(l.ap)?.name, apCodeAlt(l.ap)].filter(Boolean).join(' · ') || undefined} /> <span class="muted">${airport(l.ap)?.city || ''}</span>` : '—') },
+    { key: 'ap', label: 'Airport', sort: (l) => apCode(l.ap) || null, render: (l) => (l.ap ? html`<${Code} ap=${l.ap} link=${true} tip=${[airport(l.ap)?.name, apCodeAlt(l.ap)].filter(Boolean).join(' · ') || undefined} /> <span class="muted">${airport(l.ap)?.city || ''}</span>` : '—') },
     { key: 'flag', label: 'Flag', align: 'center', format: (v) => v || 'Any', tip: 'Which country’s airlines may bid: US, CA, or any.' },
     { key: 'qty', label: 'Qty', align: 'right', tip: 'Units on offer. Bid for one or several; every winner pays the same price per unit.' },
     { key: 'appraised', label: 'Appraised', align: 'right', format: (v) => money(v), tip: tipText('Appraised value', 'Per unit: what it should be worth to an airline that uses it. Bids are limited to 1.5× this.', 'Essential Air Service: the subsidy ceiling per month.') },
@@ -406,7 +407,7 @@ function Trades({ st, store }) {
     const [label, kind] = TRADE_STATUS[x.status] || [x.status];
     const ratio = x.vGet > 0 ? x.vGive / x.vGet : null;
     return html`<div class="card" key=${x.id}>
-      <div class="row between"><div class="row tight"><${AirlineTag} id=${x.from} /><span class="muted">→</span><${AirlineTag} id=${x.to} /></div><${Badge} kind=${kind}>${label}<//></div>
+      <div class="row between"><div class="row tight"><${AirlineTag} id=${x.from} link=${true} /><span class="muted">→</span><${AirlineTag} id=${x.to} link=${true} /></div><${Badge} kind=${kind}>${label}<//></div>
       <div class="grid mt-2">
         <div class="c6 trade-side"><h4>${mineOut ? 'You give' : `${x.fromName} gives`}</h4><ul class="plain small mt-1">${sideItems(x.give, mineOut ? me : null).map((s, i) => html`<li key=${i}>${s}</li>`)}${sideItems(x.give).length === 0 && html`<li class="muted">Nothing</li>`}</ul><div class="muted xs mt-1" data-tip="The game’s own valuation: aircraft at market value, routes at 12 months of profit, slots, rights and gates at what they should earn.">Appraised ≈ ${money(x.vGive)}</div></div>
         <div class="c6 trade-side"><h4>${mineOut ? 'You get' : involved ? 'You give' : `${x.toName} gives`}</h4><ul class="plain small mt-1">${sideItems(x.get, !mineOut && involved ? me : null).map((s, i) => html`<li key=${i}>${s}</li>`)}${sideItems(x.get).length === 0 && html`<li class="muted">Nothing</li>`}</ul><div class="muted xs mt-1">Appraised ≈ ${money(x.vGet)}</div></div>
@@ -450,7 +451,7 @@ function Partners({ st, store }) {
     <${Panel} class="c7" title="Codeshares" sub="Passengers connect between partners on one ticket. Both sides must propose." flush=${true} tip=${gloss('codeshare')}>
       <${DataTable} rows=${others} empty="No other airlines in this game yet." sortable=${false} roomy=${true}
         columns=${[
-          { key: 'name', label: 'Airline', render: (a) => html`<${AirlineTag} airline=${a} code=${true} />` },
+          { key: 'name', label: 'Airline', render: (a) => html`<${AirlineTag} airline=${a} code=${true} link=${true} />` },
           { key: 'hubs', label: 'Hubs', render: (a) => html`<span title=${(a.hubs || []).map((h) => `${apCode(h.id)} ${airport(h.id)?.city || ''} (${h.type})`).join('\n') || undefined}>${(a.hubs || []).map((h) => apCode(h.id)).join(' ') || '—'}</span>` },
           { key: 'routes', label: 'Routes', align: 'right' },
           { key: 'status', label: 'Status', render: (a) => { const s = status(a); return s === 'partner' ? html`<${Badge} kind="ok">Codeshare partner<//>` : s === 'sent' ? html`<${Badge} kind="info">You proposed<//>` : s === 'asked' ? html`<${Badge} kind="accent">They proposed<//>` : html`<span class="muted">None</span>`; } },
@@ -518,7 +519,7 @@ export default function Industry({ store, args }) {
   const nTrades = me ? (st.trades || []).filter((x) => (x.to === me.id && x.status === 'open') || (x.status === 'review' && st.game.isHost)).length : 0;
   return html`<div class="col loose">
     <${Tabs} tabs=${TABS.map(([id, label]) => ({ id, label, tip: TAB_TIP[id], badge: id === 'docket' ? nBids : id === 'trades' ? nTrades : null, badgeKind: id === 'trades' ? 'solid' : 'info' }))} value=${tab} onChange=${(id) => go('industry', id)} />
-    ${tab === 'standings' && html`<${Standings} st=${st} />`}
+    ${tab === 'standings' && html`<${Standings} st=${st} open=${args?.[1] || null} />`}
     ${tab === 'benchmark' && html`<${Benchmark} st=${st} />`}
     ${tab === 'positioning' && html`<${Positioning} st=${st} />`}
     ${tab === 'docket' && html`<${Docket} st=${st} store=${store} />`}

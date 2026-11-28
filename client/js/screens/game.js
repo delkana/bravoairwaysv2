@@ -130,7 +130,7 @@ function Room({ store }) {
       <${Panel} title="Airlines in this game" sub=${plural('airline', live.length)} flush=${true}>
         <${DataTable} rows=${st.airlines || []} activeKey=${me?.id} sortable=${false} empty="Nobody has founded an airline yet."
           columns=${[
-            { key: 'name', label: 'Airline', render: (a) => html`<${AirlineTag} airline=${a} code=${true} />` },
+            { key: 'name', label: 'Airline', render: (a) => html`<${AirlineTag} airline=${a} code=${true} link=${true} />` },
             { key: 'members', label: 'Run by', render: (a) => (a.members || []).length ? (a.members || []).map((m, i) => html`<span key=${i}>${i ? ', ' : ''}${m.name}${m.role !== 'owner' ? html` <span class="muted">(${(ROLE[m.role] || m.role).toLowerCase()})</span>` : ''}</span>`) : html`<span class="muted">Nobody (caretaker)</span>` },
             { key: 'status', label: 'Status', render: (a) => (a.dead ? html`<${Badge} kind="bad">Liquidated<//>` : a.away ? html`<${Badge} tip=${gloss('away')}>Away<//>` : a.ready ? html`<${Badge} kind="ok" tip=${gloss('ready')}>Ready<//>` : html`<span class="muted">Active</span>`) },
           ]} />

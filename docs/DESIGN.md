@@ -228,7 +228,8 @@ Flag, HQ city, name, code, colour, **archetype** and a **fleet preset**. Nothing
 | Starting policies | 45-min turns, restrictive fares, meals over 1.5 h, 1.3 crew per 50 seats | 37 min, moderate | 27 min, unrestricted fares, no meals, minimum crew, dense cabins |
 
 - Later start years offer "younger, smaller" and "older, larger" presets of era types. Canadian
-  packages are half the fleet with lower leverage and more founding rights.
+  airlines get exactly the US package (fleet, cash, credit line, debt cap, founding gates): an earlier
+  rule gave them three-quarters, dropped as unfair. Canada’s smaller market is the handicap.
 - **Founding allowance** (until W months in): slots, rights (2 for a US trunk) and gates the first
   timetable needs are granted on the spot, subject to pools.
 - The player then designates stations, builds tail timetables (§6) — or asks for an optional
@@ -511,7 +512,11 @@ typed mid-chain; Schedule scrolls sideways on a phone.
 - **The founding note is honest and the default fleet is a good one.** Holiday traffic counts for
   little, a slot-controlled home is never "strong", Canada's thinner competition is allowed for.
   The first trunk fleet offered is the Airbus one; the Boeing fleet has one 747 instead of two.
-  A Canadian trunk outside the largest cities gets a fleet its market can employ. The wizard shows
+  Neither the headquarters city nor the flag changes the size of the starting package (earlier rules
+  cut Canadian packages to 75% and a Canadian trunk's fleet to 70–100% by city size; both dropped as
+  unfair). In the sweep, full-size Canadian trunks at Vancouver and Montreal leave 3–4 of 14 aircraft
+  idle after the auto-draft (3.0% and 0.0% year-3 margins); the 51-year campaign's Toronto trunk now
+  survives. The wizard shows
   exactly what the server gives, in the chosen flag's currency and spelling.
 - **Essential Air Service** is set up to the hub the subsidy was priced for, with a regional
   aircraft that can fly the distance; communities beyond any regional aircraft's reach are not
@@ -633,6 +638,21 @@ Not done from review #8: the 2005 local start; July above June.
     campaigns (bots never spread banks) average on-time by 2030 is 77.5–78.5% against 81–82% without congestion, close to
     real US airline averages. Survival over four seeds was 3–5 of 6 airlines either way (noise).
     tools/congest_probe.mjs prints hub use through a bot campaign.
+
+### 15.7 Links between screens
+
+- **Linked tags** (ui.js `Code`, `Pair`, `AirlineTag` with `link`): an airport opens its card on the Network map, a route pair
+  your route on it (or its market when you do not fly it), an airline its profile in Industry
+  (`#/…/industry/standings/<airline id>`). Opt-in per use, so a tag inside a button or a clickable row does not hijack it; a
+  click on the link does not also fire the row. Used in Schedule's tables, hub lists, the docket, trades, airline lists, the
+  Fleet › All airlines tab, Markets ideas and holders, and the inbox.
+- **Into the Flight tracker:** `#/…/track/tail/<registration>` opens the flight that aircraft is on (or its next one). Linked
+  from Schedule's flight list, the tail editor, the Fleet aircraft panel; airport boards from the Network card and the Markets
+  airport panel; flight numbers from Book a flight. From the tracker: the airline's profile, your route or the market, and the
+  airport's Network card, Markets and Schedule.
+- **Inbox:** airport codes and route pairs in messages are linked on the client (IATA ids; CAN and DAY only inside a pair, as
+  they are also words); trades, docket, people, finance and fleet messages carry a link to where they are dealt with; each
+  kind's badge says what it covers.
 
 ## 16. Deliberately not included
 Crew rostering, freighters, catering/handling contracts, individual hiring, AI airlines, mergers,

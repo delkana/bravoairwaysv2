@@ -338,8 +338,8 @@ function Founding({ store }) {
   const live = (st.airlines || []).filter((a) => !a.dead);
   const bigN = live.length + 1 > 10 ? 10 / (live.length + 1) : 1;
   setLocale(ctry, st.game?.t); // the founder reads the chosen flag's currency and dates while choosing
-  const flagScale = (ctry === 'CA' ? (S.params?.flagScaleCA ?? 0.75) : 1) * bigN;
-  const fleetScale = flagScale * (ctry === 'CA' && arch === 'trunk' ? (airport(home)?.ts ?? 1) : 1); // a Canadian trunk's fleet follows its home market (server: caTrunkScale)
+  const flagScale = (ctry === 'CA' ? (S.params?.flagScaleCA ?? 1) : 1) * bigN;
+  const fleetScale = flagScale; // the headquarters city never changes the size of the package (server: foundAirline)
   const infl = (st.world?.cpi || 1) / (S.history?.cpi?.[1981] || st.world?.cpi || 1);
   const cashOf = (k) => { const A = archetypes[k]; let c = A.cash * infl * (k === 'startup' ? bigN : flagScale); if (late && live.length) c = Math.max(c, 0.5 * Math.min(...live.map((a) => a.equity || 0))); return c; };
   const countOf = (n0) => (arch === 'startup' ? n0 : Math.max(2, Math.round(n0 * fleetScale)));
@@ -382,7 +382,7 @@ function Founding({ store }) {
         const kind = cityFit(arch, A) ? arch : 'trunk';
         const better = r.level === 'strong' || kind === 'trunk' ? [] : Object.keys(archetypes).filter((k) => k !== kind && !(late && k !== 'startup') && FIT_RANK[cityFit(k, A)?.level] > FIT_RANK[r.level]);
         return html`<div class=${cx('banner mt-2', r.level === 'hard' ? 'bad' : r.level === 'fair' ? 'warn' : 'info')} role="status"><span class="ico">${r.level === 'strong' ? 'i' : '!'}</span><div><b>${A.city} as a home for a ${ARCH_NOUN[kind]}: ${FIT_SAY[r.level]}.</b> ${r.text}${better.length ? ` Better suited to ${A.city}: a ${better.map((k) => ARCH_NOUN[k]).join(' or a ')}.` : ''}</div></div>`; })()}
-      ${ctry === 'CA' && html`<div class="banner warn mt-2"><span class="ico">!</span><div>Canada's home market is about a tenth the size of the US and transborder routes need bilateral rights until 1995: a tougher start with less competition. Canadian carriers also start at about three-quarters the size of US ones, and a trunk outside the largest cities with a smaller fleet still.</div></div>`}
+      ${ctry === 'CA' && html`<div class="banner warn mt-2"><span class="ico">!</span><div>Canada's home market is about a tenth the size of the US and transborder routes need bilateral rights until 1995: a tougher start with less competition.</div></div>`}
       <p class="muted small mt-2"><${Term} id="hub">Hubs<//> and <${Term} id="focus">focus cities<//> must be in your home country. At a slot-controlled or gate-constrained headquarters the <${Term} id="founding">founding allowance<//> covers what your first timetable needs.</p>
     <//>
 

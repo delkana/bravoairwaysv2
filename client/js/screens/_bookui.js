@@ -2,7 +2,7 @@
 // the seat map and route map graphics, Explore and recent searches.
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { airport, airports, aircraft, apCode, apCodeAlt, airlineCode, href, usd, num, durMin, useCodeMode, plural, dayMonth } from '../lib.js';
-import { cx, Btn, Popover, AirportPicker, Select, Toggle, useSize } from '../ui.js';
+import { cx, Btn, Popover, AirportPicker, Select, Toggle, useSize, tip } from '../ui.js';
 import {
   DAYS_IN, MON, MONTHS, WD, WD_LONG, iso, parseIso, addDays, cmpDate, sameDay, weekdayOf, dateLabel, dateLong, monthIdx, inWindow, clampDate, daysOutOf, monthsOutOf,
   useQuery, useQueries, useDebounced, peekQuery, calParams, flightParams, exploreParams, lowestOf, prepare, monthStats, leadCurve, weekdayPattern, waitSamples,
@@ -400,7 +400,7 @@ export function Explore({ store, scope, win, origin, onOrigin, compact }) {
           <button type="button" class=${cx('chip', under == null && 'on')} aria-pressed=${String(under == null)} onClick=${() => setUnder(null)}>Any price</button>
           ${chips.map((n) => html`<button type="button" key=${n} class=${cx('chip', under === n && 'on')} aria-pressed=${String(under === n)} onClick=${() => setUnder(under === n ? null : n)}>Under ${usd(n)}<span class="muted">${base.filter((d) => priceOfD(d) < n).length}</span></button>`)}
         </div>
-        <${Toggle} label="Nonstop only" checked=${nonstop} onChange=${(v) => { setNonstop(v); setUnder(null); }} disabled=${!nNon} />
+        <${Toggle} label="Nonstop only" checked=${nonstop} onChange=${(v) => { setNonstop(v); setUnder(null); }} disabled=${!nNon} tip=${nNon ? 'Shows only the destinations you can reach without changing planes.' : tip(null, { warn: 'No airline in the game flies a nonstop from here to any of these destinations.' })} />
         ${!compact && html`<div class="pilltabs sm bk-exsort" role="group" aria-label="Sort destinations">
           ${EX_SORTS.map(([id, label, desc0]) => html`<button type="button" key=${id} aria-pressed=${String(sort.by === id)} aria-label=${`Sort by ${label.toLowerCase()}${sort.by === id ? (sort.desc ? ', highest first' : ', lowest first') : ''}`} data-tip=${sort.by === id ? 'Click again to reverse the order' : undefined} onClick=${() => pickSort(id, desc0)}>${label}${sort.by === id ? (sort.desc ? ' ↓' : ' ↑') : ''}</button>`)}
         </div>`}

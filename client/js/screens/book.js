@@ -3,7 +3,7 @@
 // and the public route maps in the state. Deep links: #/<game>/book/<from>/<to>/<yyyy-mm-dd>[/<return>]?pax=&cabin=&metro=&on=&sel=&rsel=&step=&sort=&f=&rsort=&rf=
 import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { go, href, toast, airport, apCode, airlineCode, getCodeMode, useCodeMode, getStore, usd, num, durMin, distanceMi, plural, local, dayMonth } from '../lib.js';
-import { cx, Btn, AirportPicker, Select, Toggle } from '../ui.js';
+import { cx, Btn, AirportPicker, Select, Toggle, tip } from '../ui.js';
 import {
   MONTHS, MON, iso, parseIso, addDays, cmpDate, weekdayOf, dateLabel, dateLong, bookingWindow, inWindow, clampDate, daysOutOf, metroAirports, sameMetro,
   CABINS, CABIN_NAME, CABIN_SHORT, parseBookUrl, bookHref, navTo, useQuery, scopeOf, flightParams, prepare, faresFor, priceOf, sellable, lowestOf, fareShort,
@@ -190,7 +190,7 @@ function Filters({ fac, f, set, from, to, shown, total, onReset }) {
       <div class="ends"><span>${usd(fac.priceLo)}</span><b>${f.maxPrice != null ? `up to ${usd(f.maxPrice)}` : 'any price'}</b><span>${usd(fac.priceHi)}</span></div></div>`)}
     ${['F', 'J', 'W'].some((c) => fac.cabins.has(c)) && sec('Cabins on board', ['F', 'J', 'W'].filter((c) => fac.cabins.has(c)).map((c) => html`<${Check} key=${c} label=${`${CABIN_NAME[c]} offered`} checked=${f.cabins.has(c)} onChange=${() => flip('cabins', c)} count=${fac.cabins.get(c).n} />`))}
     ${sec('Fare conditions', html`<div class="col tight">
-      <${Toggle} label="Refundable fares only" checked=${f.refundable} onChange=${(v) => set({ ...f, refundable: v })} disabled=${!fac.refundable} />
+      <${Toggle} label="Refundable fares only" checked=${f.refundable} onChange=${(v) => set({ ...f, refundable: v })} disabled=${!fac.refundable} tip=${fac.refundable ? 'Shows only the flights that sell a fare you can cancel for your money back.' : tip(null, { warn: 'None of these flights sells a refundable fare in this cabin.' })} />
       ${fac.props > 0 && html`<${Toggle} label="Jets only (no turboprops)" checked=${f.noProps} onChange=${(v) => set({ ...f, noProps: v })} />`}</div>`)}
     ${fac.via.length > 0 && sec('Connecting airport', fac.via.map((a) => html`<${Check} key=${a.key} checked=${!f.via.has(a.key)} onChange=${() => flip('via', a.key)} count=${a.n} price=${a.min}
       onOnly=${fac.via.length > 1 ? () => only('via', viaKeys, a.key) : null} label=${html`<span><span class="code">${apCode(a.key)}</span> ${cityOf(a.key)}</span>`} />`))}
@@ -303,9 +303,9 @@ function Details({ it, fare, pax, date, id }) {
             <div class="pt"><time class="num">${T(l.dep)}</time><div><b><span class="code">${apCode(l.from)}</span> ${cityOf(l.from)}</b><small>${airportLine(l.from)} · ${dateLabel(addDays(date, l.depDay), { year: false })}</small></div></div>
             <div class="mid">
               <div class="fl">
-                ${other ? html`<b>Other airlines</b>` : html`<b class="code">${flightNo(l)}</b>`}
+                ${other ? html`<b>Other airlines</b>` : html`<a class="code linkcode strong" href=${href('track', 'flight', flightNo(l), l.from)} data-tip=${tip(`${flightNo(l)} on the Flight tracker`, 'Where it is on a typical day of this month, its route and its aircraft.')}>${flightNo(l)}</a>`}
                 <span>${l.generic ? 'Various aircraft' : l.aircraft}</span><span>${durMin(l.dur)}</span><span>${num(distanceMi(l.from, l.to))} mi</span>
-                ${l.turboprop && html`<span class="badge warn">Turboprop</span>`}${l.regional && !l.turboprop && html`<span class="badge">Regional jet</span>`}
+                ${l.turboprop && html`<span class="badge warn" data-tip=${tip('Turboprop', 'A propeller airliner: slower and noisier than a jet, and it flies lower, where the air is bumpier. Usually a regional partner’s, on a short route.')}>Turboprop</span>`}${l.regional && !l.turboprop && html`<span class="badge" data-tip=${tip('Regional jet', 'A small jet of 50 to 76 seats, flown for the airline by a regional partner: usually one cabin, or a small first cabin, and smaller overhead bins.')}>Regional jet</span>`}
                 ${l.sections > 1 && html`<span class="badge" title="Two aircraft leave together on this departure; seats on both are sold as one flight">${l.sections} aircraft</span>`}
               </div>
               ${l.operatedBy && html`<div class="op muted small">Operated by ${l.operatedBy}</div>`}
@@ -561,7 +561,7 @@ function SelectionBar({ rt, step, outSel, backSel, pax, onContinue }) {
       ${rt && step !== 'out' && (backSel ? html`<div class="leg"><span class="k">Return</span>${selLine(backSel)}</div>` : html`<div class="leg"><span class="k">Return</span><span class="muted">Select a fare below</span></div>`)}
     </div>
     <div class="bk-bar-total"><b class="num">${usd(total)}</b><span class="muted">${travellers(pax)} · taxes included${rt && step === 'out' ? ' · outbound only' : ''}</span></div>
-    <${Btn} kind="accent" class="bk-bar-go" disabled=${!need} onClick=${onContinue}>${label} →<//>
+    <${Btn} kind="accent" class="bk-bar-go" disabled=${!need} tip=${need ? undefined : tip(null, { warn: step === 'out' ? 'Choose a fare on one of the flights first.' : 'Choose a fare for the return first.' })} onClick=${onContinue}>${label} →<//>
   </div>`;
 }
 

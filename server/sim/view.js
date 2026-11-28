@@ -12,18 +12,18 @@ import { windowOf, unionAsk, requiredRaise, GROUPS } from './labor.js';
 import { serviceScore, IFE, LIMITS, TECH_TURN, hasLounge, loungeFit, FEES, FEE_SOFT, onboardRevenue, feeRevenue, bagEra } from './policy.js';
 import { slotControlled, needsRights, allianceList, fareBounds } from './rules.js';
 import { cardOffers } from './actions.js';
-import { fleetPresets, trunkFit, caTrunkScale, startFit } from './state.js';
+import { fleetPresets, trunkFit, startFit } from './state.js';
 import { rightsSupply } from './docket.js';
 import { apAt, eraOverrides, eraChanges } from './eras.js';
 import { runwayCap, peakHourOf, delayAt } from './congest.js';
 
 export function staticData() {
   return {
-    airports: W.airports.map((a) => ({ id: a.id, tf: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).fit : undefined, fit: a.ctry === 'US' || a.ctry === 'CA' ? startFit(a) : undefined, ts: a.ctry === 'CA' ? Math.round(caTrunkScale(a) * 1000) / 1000 : undefined, tfWhy: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).why || undefined : undefined, icao: a.icao || null, name: a.name, city: a.city, sub: a.sub, ctry: a.ctry, region: a.region, lat: a.lat, lon: a.lon, metro: a.metro, od: a.od, leis: a.leis, biz: a.biz, season: a.season, cost: a.cost, rwy: a.rwy, gates: a.gates, eas: a.eas, slot: a.slot, hub: a.hub, tz: tzOf(a), con: isConstrained(a) })),
+    airports: W.airports.map((a) => ({ id: a.id, tf: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).fit : undefined, fit: a.ctry === 'US' || a.ctry === 'CA' ? startFit(a) : undefined, tfWhy: a.ctry === 'US' || a.ctry === 'CA' ? trunkFit(a).why || undefined : undefined, icao: a.icao || null, name: a.name, city: a.city, sub: a.sub, ctry: a.ctry, region: a.region, lat: a.lat, lon: a.lon, metro: a.metro, od: a.od, leis: a.leis, biz: a.biz, season: a.season, cost: a.cost, rwy: a.rwy, gates: a.gates, eas: a.eas, slot: a.slot, hub: a.hub, tz: tzOf(a), con: isConstrained(a) })),
     aircraft: W.aircraft, regional: W.regional, regionalClasses: REGIONAL_CLASSES,
     alliances: allianceList().map((x) => ({ id: x.id, name: x.name, year: x.year, hubs: x.hubs, note: x.note })),
     archetypes: P.archetypes, fees: Object.fromEntries(Object.entries(FEES).map(([k, f]) => [k, { label: f.label, take: f.take, kL: f.kL, kB: f.kB, svc: f.svc, soft: FEE_SOFT }])), limits: LIMITS, ife: IFE, premiumGens: P.premiumGens, scope: P.scopeLevels, techTurn: TECH_TURN,
-    params: { flagScaleCA: 0.75, mct: P.mct, maxWait: P.maxWait, bankDepOffset: P.bankDepOffset, gateRent: P.gateRent, hub: P.hub, focus: P.focus, station: P.station, regionalStage: P.regionalStage, loungeSeat: P.loungeSeat, fareBeta: P.fareBeta, freqBeta: P.freqBeta, connPenalty: P.connPenalty, rm: P.rm, familyFixed: P.familyFixed, allianceDues: P.allianceDues, decadePts: P.decadePts, window: P.window, heavyCheckPct: P.heavyCheckPct, hushkitPct: P.hushkitPct, reconfigPct: P.reconfigPct, depositPct: P.depositPct, volumeDisc: P.volumeDisc, launchDiscount: P.launchDiscount, dealerHaircut: P.dealerHaircut, saleLeaseback: P.saleLeaseback,
+    params: { flagScaleCA: 1, mct: P.mct, maxWait: P.maxWait, bankDepOffset: P.bankDepOffset, gateRent: P.gateRent, hub: P.hub, focus: P.focus, station: P.station, regionalStage: P.regionalStage, loungeSeat: P.loungeSeat, fareBeta: P.fareBeta, freqBeta: P.freqBeta, connPenalty: P.connPenalty, rm: P.rm, familyFixed: P.familyFixed, allianceDues: P.allianceDues, decadePts: P.decadePts, window: P.window, heavyCheckPct: P.heavyCheckPct, hushkitPct: P.hushkitPct, reconfigPct: P.reconfigPct, depositPct: P.depositPct, volumeDisc: P.volumeDisc, launchDiscount: P.launchDiscount, dealerHaircut: P.dealerHaircut, saleLeaseback: P.saleLeaseback,
       leaseDepositMonths: P.leaseDepositMonths, leaseEarlyMonths: P.leaseEarlyMonths, cockpitBase: P.cockpitBase, cockpitPerSeat: P.cockpitPerSeat, cockpit3: P.cockpit3, cabinPerHr: P.cabinPerHr, maintPerHr: P.maintPerHr, productivity: P.productivity, refiPct: P.refiPct, maxIssuePct: P.maxIssuePct, issueDiscount: P.issueDiscount },
     history: { fuel: HIST.FUEL, cpi: HIST.CPI, baseRate: HIST.BASE_RATE, regulation: HIST.REGULATION, openSkies: HIST.OPEN_SKIES, openSkiesCA: HIST.OPEN_SKIES_CA },
   };

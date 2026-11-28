@@ -456,8 +456,8 @@ function ScheduleBody({ store, args }) {
         ${lower === 'flows' ? html`<${DataTable} rows=${hub.flows || []} rowKey=${(r) => r.from + r.to} maxHeight=${330} defaultSort=${{ key: 'n', dir: 'desc' }}
           empty=${station.type === 'station' ? 'Connections are counted at hubs and focus cities.' : 'No connections yet: an arrival connects to the first departure to another city between the minimum connecting time and the longest layover sold.'}
           columns=${[
-            { key: 'from', label: 'From', sort: (r) => apCode(r.from), render: (r) => html`<${Code} ap=${r.from} /> <span class="muted">${airport(r.from)?.city || ''}</span>` },
-            { key: 'to', label: 'To', sort: (r) => apCode(r.to), render: (r) => html`<${Code} ap=${r.to} /> <span class="muted">${airport(r.to)?.city || ''}</span>` },
+            { key: 'from', label: 'From', sort: (r) => apCode(r.from), render: (r) => html`<${Code} ap=${r.from} link=${true} /> <span class="muted">${airport(r.from)?.city || ''}</span>` },
+            { key: 'to', label: 'To', sort: (r) => apCode(r.to), render: (r) => html`<${Code} ap=${r.to} link=${true} /> <span class="muted">${airport(r.to)?.city || ''}</span>` },
             { key: 'n', label: 'Connections / day', align: 'right', format: (v) => num(v, 1), tip: tipText('Connections a day', `How many times a day an arrival from the first city meets a departure to the second inside the layover window at ${apC}.`, 'Weighted by quality: a short layover counts in full, a long one for less.') },
             { key: 'lay', label: 'Average layover', align: 'right', format: (v) => durMin(v * 60), tip: tipText('Average layover', `Time between the arriving and the departing flight, averaged over the connections of the pair.`, ['Shortest sold here', `${hub.mct} min`], ['Longest sold here', `${P.maxWait?.[station.type === 'hub' ? 'hub' : 'focus'] ?? '—'} min`], { note: 'Shorter layovers win more connecting travellers.' }) },
           ]} />`
@@ -466,9 +466,9 @@ function ScheduleBody({ store, args }) {
             columns=${[
               { key: 't', label: `Time (${apC})`, format: (v) => hhmm(v), class: 'mono', tip: `Scheduled time at ${apC}, local: the arrival time for arrivals, the departure time for departures` },
               { key: 'dir', label: '', format: (v) => html`<i class="nsf-key" style=${{ background: v === 'arr' ? 'var(--nsf-arr)' : 'var(--nsf-dep)' }}></i>${v === 'arr' ? 'arrives from' : 'departs to'}` },
-              { key: 'other', label: 'From / to', sort: (r) => apCode(r.other), render: (r) => html`<${Code} ap=${r.other} /> <span class="muted">${airport(r.other)?.city || ''}</span>` },
+              { key: 'other', label: 'From / to', sort: (r) => apCode(r.other), render: (r) => html`<${Code} ap=${r.other} link=${true} /> <span class="muted">${airport(r.other)?.city || ''}</span>` },
               { key: 'model', label: 'Type', format: (v, r) => (r.reg ? `${shortModel(v)} (regional)` : shortModel(v)), tip: 'Aircraft type. “Regional” flights are flown for you by a partner on a regional line.' },
-              { key: 'tail', label: 'Aircraft', render: (r) => (r.tail ? html`<${Code}>${r.tail}<//>` : html`<span class="muted" title=${gloss('regional')}>partner</span>`), tip: 'The tail that flies it. Click a row to open that aircraft’s timetable.' },
+              { key: 'tail', label: 'Aircraft', render: (r) => (r.tail ? html`<${Code}>${r.tail}<//> <a class="linkcode xs" href=${href('track', 'tail', r.tail)} onClick=${(e) => e.stopPropagation()} data-tip=${tipText(`${r.tail} on the Flight tracker`, 'Where it is now on a typical day of this month, and the rest of its day.')}>track</a>` : html`<span class="muted" title=${gloss('regional')}>partner</span>`), tip: 'The tail that flies it. Click a row to open that aircraft’s timetable, or “track” to watch it on the Flight tracker.' },
               { key: 'w', label: 'Days', align: 'right', format: (v) => (v >= 0.999 ? 'daily' : `${num(v * 7, 0)}/wk`), tip: 'How often the flight operates: daily, or days a week' },
             ]} />`}
         </div>`}

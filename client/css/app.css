@@ -625,3 +625,23 @@ a.kpi[data-tip] { cursor: pointer; }
 .adm-table tr.adm-off td { opacity: 0.6; }
 .adm-log li { padding: 3px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
 .adm-secret { font-size: 22px; letter-spacing: 0.06em; padding: 12px; text-align: center; background: var(--surface-2); border-radius: var(--r-md); user-select: all; }
+/* codes, route pairs and airline names that link somewhere (ui.js Code / Pair / AirlineTag with link) */
+a.linkcode { color: inherit; text-decoration: none; cursor: pointer; border-bottom: 1px dotted color-mix(in srgb, currentColor 45%, transparent); }
+a.linkcode:hover, a.linkcode:focus-visible { color: var(--accent); border-bottom-color: currentColor; }
+a.airline-tag.linkcode { border-bottom: 0; }
+a.airline-tag.linkcode:hover .ellipsis { text-decoration: underline; }
+
+/* grouped tables (ui.js DataTable groupBy) */
+.dt tr.dt-group td { background: var(--surface-2); border-top: 1px solid var(--border); padding-top: 5px; padding-bottom: 5px; }
+.dt-fold { display: inline-flex; align-items: center; gap: var(--sp-2); background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.dt-fold .arrow { width: 12px; color: var(--muted); }
+/* Fleet › Aircraft: attention chips and filters */
+.fl-bar { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+.fl-chips, .fl-find { flex-wrap: wrap; align-items: center; }
+.fl-chips .chip.attn b { color: var(--warn, #d9a441); }
+.fl-find .input { width: 170px; }
+.fl-group { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.fl-group .muted { font-weight: 400; font-size: var(--fs-sm); }
+.fl-find { gap: var(--sp-2) var(--sp-3); }
+.fl-find .select, .fl-find .input { width: auto; flex: 0 0 auto; min-width: 0; }
+.fl-find .input { width: 170px; }
