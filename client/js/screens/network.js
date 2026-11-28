@@ -145,7 +145,7 @@ function tailTip(p, g) {
     has && ['Base', apCode(p.base)],
     p.problem && { warn: `Not flying: its timetable ${p.problem}.` },
     p.status && p.status !== 'active' && { warn: p.status === 'check' ? 'In heavy check this month.' : `Status: ${p.status}.` },
-    g && p.checkT != null && p.checkT - g.t <= 12 && p.checkT >= g.t && { note: `Heavy check in ${plural('month', p.checkT - g.t)}: the aircraft is out for that month and a spare of the type covers it.` });
+    g && p.checkT != null && p.checkT - g.t <= 12 && p.checkT >= g.t && { note: `Heavy check in ${plural('month', p.checkT - g.t)}: the aircraft is out for that month and a spare of the type or a sister type covers it.` });
 }
 
 // =====================================================================================================
@@ -1020,7 +1020,7 @@ function TailEditor({ store, p, draft, dirty, setDraft, dropDraft, routes }) {
         <div class="xs muted ellipsis">${num(p.age, 1)} years old · ${p.own === 'lease' ? `leased${p.lease?.endT != null ? ` to ${dateOf(p.lease.endT)}` : ''}` : `owned, worth ${money(p.value)}`}${p.checkT != null ? html` · <span class="term" tabindex="0" data-tip=${gloss('heavyCheck', ['This aircraft', dateOf(p.checkT)], p.checkCost && ['Cost', money(p.checkCost)])}>heavy check ${dateOf(p.checkT)}</span>` : ''}</div></div>
     </div>
     ${p.problem && !dirty && html`<div class="banner bad mb-2"><span class="ico">!</span><div><b>This timetable is not flying:</b> it ${p.problem}.</div></div>`}
-    ${p.status !== 'active' && html`<div class="banner warn mb-2"><span class="ico">!</span><div>${p.status === 'check' ? 'In heavy maintenance this month — a spare of the same type covers it if you have one.' : `Status: ${p.status}.`}</div></div>`}
+    ${p.status !== 'active' && html`<div class="banner warn mb-2"><span class="ico">!</span><div>${p.status === 'check' ? 'In heavy maintenance this month — a spare of the same type or a sister type covers it if you have one.' : `Status: ${p.status}.`}</div></div>`}
     <div class="nsf-ed-grid">
       <${AirportPicker} label=${html`Base (overnights) <${Info} tip=${tipText('Base', 'Where the aircraft starts and ends its day. The chain must return here.', 'Any airport works; changing the base keeps the stops and re-times them from the new start.')} />`} small=${true} value=${draft.base} onChange=${(id) => id && upd({ base: id })} />
       <label class="field"><span class="label"><span>First departure (${apCode(draft.base) || 'base'} local) <${Info} tip=${gloss('tail', { note: 'Every later leg follows from this time: block time, then the scheduled turn, then any hold. On Schedule you can also drag the whole day.' })} /></span></span>
@@ -1207,7 +1207,7 @@ export default function Network({ store, args }) {
             return html`<div key=${p.id} id=${'nsf-tail-' + p.id} class=${cx('nsf-tail', on && 'sel', !has && 'idle')}>
               <button type="button" class="nsf-tail-head" aria-expanded=${String(on)} onClick=${() => pickTail(p.id)}>
                 <span class="l1"><b class="code">${p.reg}</b><span class="nsf-type" data-tip=${tailTip(p, st.game)}><${PlaneIcon} model=${p.model} width=${30} /><span class="ellipsis">${shortModel(p.model)}</span></span>
-                  ${p.problem && html`<${Badge} kind="bad" tip=${tipText('Not flying', `This timetable ${p.problem}.`, { note: 'Open the aircraft to fix it; until then none of its flights operate.' })}>not flying<//>`}${unsaved && !on && html`<${Badge} kind="warn" tip="You edited this timetable and have not saved it. Open the aircraft to save or revert.">unsaved<//>`}${p.status !== 'active' && html`<${Badge} kind="warn" tip=${p.status === 'check' ? gloss('heavyCheck') : `Out of service this month: ${p.status}. A spare of the type covers its flights if you have one.`}>${p.status}<//>`}
+                  ${p.problem && html`<${Badge} kind="bad" tip=${tipText('Not flying', `This timetable ${p.problem}.`, { note: 'Open the aircraft to fix it; until then none of its flights operate.' })}>not flying<//>`}${unsaved && !on && html`<${Badge} kind="warn" tip="You edited this timetable and have not saved it. Open the aircraft to save or revert.">unsaved<//>`}${p.status !== 'active' && html`<${Badge} kind="warn" tip=${p.status === 'check' ? gloss('heavyCheck') : `Out of service this month: ${p.status}. A spare of the type or a sister type covers its flights if you have one.`}>${p.status}<//>`}
                   <span class="spacer"></span><span class="meta" data-tip=${has ? gloss('util', ['This aircraft', `${num(p.blockDay, 1)} h a day`], ['Flights a day', num(p.legs.length)], ['Days', daysMaskLabel(p.days)], ['Overnights at', apCode(p.base)]) : gloss('spare')}>${has ? html`${p.legs.length} flights · ${num(p.blockDay, 1)} h/day · base <span class="code">${apCode(p.base)}</span>` : 'idle'}</span></span>
                 <${DayBar} legs=${legs} base=${on && draft ? draft.base : p.base} tone=${on ? 'sel' : ''} problem=${!!p.problem} tip=${has ? `${p.reg}’s day from 04:00 to 04:00, ${apCode(on && draft ? draft.base : p.base)} local time: each block is a flight, the gaps are time on the ground.` : undefined} />
               </button>

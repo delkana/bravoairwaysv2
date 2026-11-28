@@ -280,7 +280,7 @@ function Handbook({ store }) {
       ${sec('Aircraft timetables', html`<ul>
         <li>Every aircraft flies its own chain of airports from a base and back. A daily pattern must fit in 24 hours; if it does not, the aircraft does not fly and says why.</li>
         <li>Minimum turn times you may schedule: narrowbody ${range('turnNB')} min, widebody ${range('turnWB')} min. The aircraft itself needs ${S.techTurn?.NB} / ${S.techTurn?.WB} min, and ${S.techTurn?.long} min after flights over five hours. Short turns fly more but cost punctuality.</li>
-        <li>Keep an idle aircraft of each type: when one goes in for maintenance a spare covers it, otherwise its flights are cancelled that month.</li>
+        <li>Keep an idle aircraft of each family: when one goes in for maintenance a spare of its type or a sister type covers it, otherwise its flights are cancelled that month.</li>
         <li>A heavy check costs about ${pct(P.heavyCheckPct, 1)} of the aircraft's new price; a new cabin layout ${pct(P.reconfigPct, 1)}; a hush kit ${pct(P.hushkitPct)}. Each extra aircraft family costs ${$(P.familyFixed)} a month in training and spares.</li>
       </ul>`)}
       ${sec('Stations, hubs and banks', html`<ul>

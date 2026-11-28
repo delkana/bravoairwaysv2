@@ -252,7 +252,7 @@ Flag, HQ city, name, code, colour, **archetype** and a **fleet preset**. Nothing
   clear; auto-draft. A Gantt view edits any tail directly.
 - **Spares are real**: an aircraft with no timetable is a spare. When a scheduled tail is in heavy
   check or grounded, an idle sister ship covers it; with none, its flights are cancelled that
-  month. How many spares to carry is the player's call.
+  month. How many spares to carry is the player's call. A spare covers its own type first, then a sister type of the same family (a DC-9-10 for a DC-9-30) if it can fly every leg; it flies with its own seats and costs.
 
 ### 6.2 Stations, banks and connections
 - **Station** ($22K/month), **Focus city** ($140K; connections sold, minimum connecting time 50

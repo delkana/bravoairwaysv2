@@ -3,7 +3,7 @@ import { W, ap, ac, cpi, baseRate, refFare, HIST, regionalType, REGIONAL_CLASSES
 import { P } from './params.js';
 import { yearOf, fmtT, clamp } from './util.js';
 import { eventsAt } from './events.js';
-import { computeOps, isConstrained, gatePool, slotPool, slotsHeld, rmAt, capScaleOf } from './ops.js';
+import { computeOps, coverFor, isConstrained, gatePool, slotPool, slotsHeld, rmAt, capScaleOf } from './ops.js';
 import { legsOf, chainProblem, tailStats, hasChain, toLocal, tzOf, DAY, dayCount, connectionsAt } from './sched.js';
 import { aircraftValue, newPrice, orderPrice, leaseRate, heavyCheckCost, fuelPerSeatNm, desirability, markEquity, totalDebt } from './econ.js';
 import { cabinPresets, resolveCfg, cfgSeats, cfgLabel, seatArea, floorArea } from './cabins.js';
@@ -147,7 +147,7 @@ export function buildView(game, user) {
   const coverable = (n) => { if (!n.ap || !/gates at its peak/.test(n.text)) return false; const a = ap(n.ap); const free = gatePool(game, a) - game.airlines.reduce((s2, o) => s2 + (o.dead ? 0 : o.stations[n.ap]?.gates || 0), 0); return (ops.gatesNeed[n.ap] || 0) - (me.stations[n.ap]?.gates || 0) <= free; };
   lim.notes = lim.notes.filter((n) => !coverable(n));
   const alerts = lim.notes.map((n) => ({ text: n.text, go: n.ap ? (/slot|rights/.test(n.text) ? ['industry', 'docket'] : ['schedule', n.ap]) : /timetable|cannot be flown/.test(n.text) ? ['network'] : /out of service/.test(n.text) ? ['fleet'] : null }));
-  for (const p of me.fleet) if (p.checkT <= t && p.status === 'active' && !p.retireAtCheck && (p.chain || []).length && !(ops.spares[p.model] > 0)) alerts.push({ text: `${p.reg} (${ac(p.model).name}) goes into heavy check when this month runs and no spare ${ac(p.model).name} is free: its flights will be cancelled for the month unless you free up a spare or move its timetable to another aircraft.`, go: ['fleet', 'aircraft', p.id] });
+  for (const p of me.fleet) if (p.checkT <= t && p.status === 'active' && !p.retireAtCheck && (p.chain || []).length && !coverFor(me, p, ops.idle, t)) alerts.push({ text: `${p.reg} (${ac(p.model).name}) goes into heavy check when this month runs and no spare of its type or a sister type is free: its flights will be cancelled for the month unless you free up a spare or move its timetable to another aircraft.`, go: ['fleet', 'aircraft', p.id] });
   const last = me.fin.m.at(-1);
   const describe = (airId, side) => { const o = game.airlines.find((a) => a.id === airId); return { planes: (side.planes || []).map((id) => { const p = o?.fleet.find((q) => q.id === id); return p ? { id, reg: p.reg, model: p.model, age: Math.round((t - p.builtT) / 12) } : { id }; }), routes: (side.routes || []).map((id) => { const r = o?.routes.find((q) => q.id === id); return r ? { id, a: r.a, b: r.b } : { id }; }) }; };
   out.trades = game.trades.filter((x) => x.from === me.id || x.to === me.id || (x.status === 'review' && game.host === user.id)).slice(-30).map((x) => ({ ...x, fromName: game.airlines.find((a) => a.id === x.from)?.name, toName: game.airlines.find((a) => a.id === x.to)?.name, giveInfo: describe(x.from, x.give), getInfo: describe(x.to, x.get) }));

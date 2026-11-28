@@ -170,8 +170,8 @@ export const GLOSSARY = {
   blockTime: { term: 'Block time', cat: 'schedule', short: 'Gate to gate: flying time at the type’s cruise speed plus about 27 minutes of taxi, climb and approach.', body: () => [] },
 
   // ------------------------------------------------------------------ fleet
-  spare: { term: 'Spare aircraft', cat: 'fleet', short: 'An aircraft with no timetable. It covers a sister ship that is in heavy check or grounded.',
-    body: () => ['With no spare of the type, the flights of an aircraft out of service are cancelled for that month.', '“Spares to keep” is a number per type that every automatic tool respects; a spare still costs its lease or capital every month.'] },
+  spare: { term: 'Spare aircraft', cat: 'fleet', short: 'An aircraft with no timetable. It covers an aircraft of its type, or of a sister type in the same family, that is in heavy check or grounded.',
+    body: () => ['A sister type covers only if it can fly every leg of the timetable, and it flies with its own seats. With no spare of the type or a sister type, the flights of an aircraft out of service are cancelled for that month.', '“Spares to keep” is a number per type that every automatic tool respects; a spare still costs its lease or capital every month.'] },
   heavyCheck: { term: 'Heavy check', cat: 'fleet', short: 'Every 6–8 years an aircraft is taken apart and inspected.',
     body: (c) => [`It costs about ${pct(c.P.heavyCheckPct ?? 0.045, 1)} of the type’s new price and the aircraft is out of service for a month: have a spare.`, 'Mark an aircraft “sell or return at the check” to dispose of it instead of paying.'] },
   stage3: { term: 'Stage 3 noise rules', cat: 'fleet', short: 'Older, noisier Stage 2 jets are banned unless fitted with a hush kit.',

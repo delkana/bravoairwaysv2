@@ -454,3 +454,25 @@ test('airports through time: replacement airports, closures, runways and congest
   const quiet = congestion(g, [{ flights: flights(4, 600) }, { flights: flights(4, 900) }], tOf(1985, 0));
   assert.equal(quiet.pen.get('a'), 0);
 });
+
+test('a spare of a sister type covers a grounded aircraft with its own seats', async () => {
+  const { computeOps } = await import('../server/sim/ops.js');
+  const { eventsAt } = await import('../server/sim/events.js');
+  const g = mk();
+  const a = foundAirline(g, user(1), { name: 'Sister Air', code: 'SI', ctry: 'US', home: 'ATL', archetype: 'trunk', preset: 'douglas' }); draftNetwork(g, a, 'ATL');
+  const fam = (p) => ac(p.model).family, ev = eventsAt(g, g.t);
+  const p = a.fleet.find((x) => x.model === 'DC93' && hasChain(x)); assert.ok(p, 'a scheduled DC-9-30');
+  let sis = a.fleet.find((x) => fam(x) === 'DC9' && x.model !== 'DC93');
+  if (!sis) { sis = a.fleet.find((x) => x !== p && !hasChain(x)) || a.fleet.find((x) => x !== p); sis.model = 'DC95'; sis.cfg = null; }
+  sis.status = 'active'; sis.chain = []; sis.holds = [];
+  for (const x of a.fleet) if (x !== sis && !hasChain(x)) x.status = 'check'; // no other idle aircraft
+  p.status = 'check';
+  let ops = computeOps(g, a, ev);
+  const mine = ops.flights.filter((f) => f.planeId === p.id);
+  assert.ok(mine.length > 0 && mine.every((f) => f.model === sis.model), 'the sister flies the timetable as its own type');
+  assert.equal(ops.cancelledTails, 0);
+  sis.status = 'check';
+  ops = computeOps(g, a, ev);
+  assert.equal(ops.flights.filter((f) => f.planeId === p.id).length, 0, 'with no spare the flights are cancelled');
+  assert.ok(ops.cancelledTails >= 1);
+});
