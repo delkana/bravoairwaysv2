@@ -27,7 +27,7 @@ const resale = (des) => (des == null ? null : des >= 0.9 ? 'holds its value well
 function useShop(store, kit, stage) {
   const st = store.game, me = store.me, g = st.game, mk = st.market || {};
   return useMemo(() => {
-    const cpi = st.world?.cpi || 1, fuel = st.world?.fuel || 0, rate = mk.leaseRate ?? 0.012, util = clamp(Math.round(me.util || 9), 4, 16);
+    const cpi = st.world?.cpi || 1, fuel = st.world?.fuel || 0, rate = mk.leaseRate ?? 0.012, util = clamp(Math.round(me.util || 0), 9, 16); // a full working day at least: a half-built timetable must not make cheap old aircraft look best
     const fleet = me.fleet || [], routes = me.routes || [];
     const myCount = new Map(), myFam = new Set();
     for (const p of fleet) { myCount.set(p.model, (myCount.get(p.model) || 0) + 1); myFam.add(famOf(p.model)); }
@@ -62,7 +62,7 @@ function RelBadge({ x, P }) {
 const noiseBadge = (m) => (m.stage === 2 ? html`<${Badge} kind="warn" tip=${gloss('stage3', { note: m.hushkit ? 'This type can be fitted with a hush kit.' : 'No hush kit exists for this type: it must leave the fleet by the deadline.' })}>noisy: Stage 2<//>` : null);
 const crewBadge = (m) => (m.crew === 3 ? html`<${Badge} kind="warn" tip=${tip('Three in the cockpit', 'Two pilots and a flight engineer: about 38% more cockpit cost for every hour flown than a two-pilot aircraft.')}>3-person cockpit<//>` : null);
 const costLine = (x, stage) => (!x.cost.inRange ? html`<span class="warn-text">Cannot fly ${num(stage)} miles</span>`
-  : html`<span data-tip=${tip('Cost per seat-mile', `Fuel, ownership and cockpit crew for one seat flown one mile on a ${num(stage)}-mile flight, at the cheapest price it is offered at today.`, ['Fuel', cents(x.cost.fuel, 1)], ['Ownership', cents(x.cost.own, 1)], ['Cockpit crew', cents(x.cost.crew, 1)], { note: 'Lower is better, if you can fill the seats: a big aircraft half empty costs more per passenger than a small one full.' })}><b class="num">${cents(x.cost.total, 1)}</b> a seat-mile${x.vs != null && Math.abs(x.vs) >= 0.03 ? html` · <span class=${x.vs < 0 ? 'pos' : 'warn-text'}>costs ${pct(Math.abs(x.vs))} ${x.vs < 0 ? 'less' : 'more'} per seat than your fleet</span>` : x.vs != null ? html` · <span class="muted">about the same per seat as your fleet</span>` : ''}</span>`);
+  : html`<span data-tip=${tip('Cost per seat-mile', `Fuel, ownership and cockpit crew for one seat flown one mile on a ${num(stage)}-mile flight, at the cheapest price it is offered at today and flown a full day (9 hours or your own average, whichever is more).`, ['Fuel', cents(x.cost.fuel, 1)], ['Ownership', cents(x.cost.own, 1)], ['Cockpit crew', cents(x.cost.crew, 1)], { note: 'Lower is better, if you can fill the seats: a big aircraft half empty costs more per passenger than a small one full.' })}><b class="num">${cents(x.cost.total, 1)}</b> a seat-mile${x.vs != null && Math.abs(x.vs) >= 0.03 ? html` · <span class=${x.vs < 0 ? 'pos' : 'warn-text'}>costs ${pct(Math.abs(x.vs))} ${x.vs < 0 ? 'less' : 'more'} per seat than your fleet</span>` : x.vs != null ? html` · <span class="muted">about the same per seat as your fleet</span>` : ''}</span>`);
 
 // =====================================================================================================
 // Buy: one card per type
