@@ -672,6 +672,5 @@ The market is organised by aircraft type, not by how an aircraft is acquired (`c
 - **Sell or hand back**: your aircraft with the cash each would bring today (dealer price, or deposit less early-return
   charge), idle first; tick and sell to a dealer, list at a price, or return to the lessor.
 - **My deals**: your offers, standing bids, listings and aircraft on order in one place.
-- The earlier three-table market and the comparison charts remain under **Classic market and charts**
-  (`fleet/market/classic/...`). Fuel burn per hour, fuel per seat-hour and market appeal are shown there only; the shop
-  folds them into one cost per seat-mile and a resale phrase.
+- The earlier three-table market and its comparison charts are retired. Fuel burn per hour, fuel per seat-hour and
+  market appeal are folded into one cost per seat-mile and a resale phrase.

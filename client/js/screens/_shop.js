@@ -1,7 +1,6 @@
 // Fleet › Market: the aircraft shop. One card per aircraft type with every way to get one (order new, buy used, lease),
 // a page per type, a place to sell or hand back your own aircraft, and one list of everything you have in play.
 // Deep links: go('fleet', 'market') · go('fleet', 'market', 'type', model) · go('fleet', 'market', 'sell') · go('fleet', 'market', 'deals')
-//             go('fleet', 'market', 'classic', 'used' | 'new' | 'standing')  (the earlier three-table market, kept as it was)
 // The dialogs and the cost model live in fleet.js and are handed in as `kit`, so the two files do not import each other.
 import { html, useState, useMemo, useRef } from '/vendor/preact.mjs';
 import { go, href, money, pct, num, cents, dateShort, deadlineLabel, aircraft, plural, sum, clamp, apCode } from '../lib.js';
@@ -326,7 +325,7 @@ function Deals({ store, kit }) {
 export function ShopTab({ store, args = [], kit }) {
   const st = store.game, me = store.me, mk = st.market || {};
   const a0 = args[0];
-  const view = a0 === 'type' ? 'type' : a0 === 'sell' ? 'sell' : a0 === 'deals' || a0 === 'standing' ? 'deals' : a0 === 'classic' ? 'classic' : 'buy';
+  const view = a0 === 'type' ? 'type' : a0 === 'sell' ? 'sell' : a0 === 'deals' || a0 === 'standing' ? 'deals' : 'buy';
   const [f, setF] = useState({ route: null, seats: 'any', how: a0 === 'used' ? 'now' : a0 === 'new' ? 'new' : 'any', sort: 'seats', known: false, q: '' });
   const route = (me.routes || []).find((r) => r.id === f.route) || null;
   // costs are worked out for the chosen route, else for your typical one
@@ -343,14 +342,11 @@ export function ShopTab({ store, args = [], kit }) {
         { id: 'sell', label: 'Sell or hand back', badge: nIdle || undefined, badgeKind: 'warn', tip: nIdle ? `Sell owned aircraft or return leased ones · ${plural('idle aircraft', nIdle, 'idle aircraft')}` : 'Sell owned aircraft or return leased ones' },
         { id: 'deals', label: 'My deals', badge: deals || undefined, badgeKind: nOffers ? 'accent' : 'info', tip: 'Your offers, standing bids, aircraft for sale and aircraft on order' },
       ]} />
-      <span class="spacer"></span>
-      <a class="linkcode small" href=${href('fleet', 'market', view === 'classic' ? null : 'classic')} data-tip=${view === 'classic' ? 'Back to the new market' : 'The earlier market: one table of used aircraft, one of new, and the comparison charts'}>${view === 'classic' ? '← New market' : 'Classic market and charts'}</a>
     </div>
     ${view === 'buy' && strip.length > 0 && html`<a class="banner info mb-3 shop-strip" href=${href('fleet', 'market', 'deals')}><span class="ico">i</span><div class="grow">In play: ${strip.join(' · ')}</div><span class="small">My deals →</span></a>`}
     ${view === 'buy' && html`<${ShopHome} store=${store} kit=${kit} f=${f} setF=${setF} stage=${stage} route=${route} />`}
     ${view === 'type' && html`<${TypePage} key=${args[1]} store=${store} kit=${kit} model=${args[1]} stage=${stage} route=${route} />`}
     ${view === 'sell' && html`<${SellView} store=${store} kit=${kit} />`}
     ${view === 'deals' && html`<${Deals} store=${store} kit=${kit} />`}
-    ${view === 'classic' && html`<${kit.Classic} store=${store} sub=${args[1]} />`}
   </div>`;
 }

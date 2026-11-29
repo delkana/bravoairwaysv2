@@ -1,8 +1,8 @@
 // Fleet: the aircraft you have, their cabins, the used and new aircraft markets, and the order book.
 // Deep links: go('fleet') · go('fleet', planeId) · go('fleet', 'cabins', model?, planeId?) · go('fleet', 'market', …) (see _shop.js) · go('fleet', 'orders')
-import { html, useState, useEffect, useMemo, useRef, useCallback } from '/vendor/preact.mjs';
+import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { api, go, href, local, airport, money, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, aircraft, plural, sum, clamp, apCode, chainCode, pairCode, yearOf, tOf } from '../lib.js';
-import { cx, Panel, Btn, Tabs, PillTabs, Badge, Code, DataTable, AirlineTag, KpiTile, MenuBtn, Modal, NumberField, Select, Toggle, AircraftPicker, EmptyState, Spinner, TextField, StackedBars, BarChart, LineChart, Legend, useSize, confirmDialog, tip, showTip, hideTip, seriesColor } from '../ui.js';
+import { cx, Panel, Btn, Tabs, PillTabs, Badge, Code, DataTable, AirlineTag, KpiTile, MenuBtn, Modal, NumberField, Select, Toggle, EmptyState, Spinner, TextField, StackedBars, BarChart, LineChart, Legend, useSize, confirmDialog, tip, showTip, hideTip, seriesColor } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
 import { PlaneIcon, planeTip } from '../gfx.js';
 import { NM_PER_MI, absLegs, flightsPerDay, shortModel, pairKey, DayBar, useLoad, useCss } from './_nsf.js';
@@ -461,7 +461,7 @@ function CabinsTab({ store, model, planeId }) {
 }
 
 // =====================================================================================================
-// Market: comparison charts
+// Market: the cost model the shop ranks types with (_shop.js)
 // =====================================================================================================
 function costOf(m, stage, util, fuelPrice, rate, basis, cpi) {
   const bh = (stage * NM_PER_MI) / m.speed + 0.45;
@@ -473,127 +473,6 @@ function costOf(m, stage, util, fuelPrice, rate, basis, cpi) {
   const crew = m.crew * PILOT_HOUR_2020 * cpi * bh;
   return { bh, inRange, fuel: fuel / seatMi, own: own / seatMi, crew: crew / seatMi, total: (fuel + own + crew) / seatMi };
 }
-const COST_KEYS = [{ key: 'fuel', name: 'Fuel', color: 'var(--s1)' }, { key: 'own', name: 'Ownership', color: 'var(--s2)' }, { key: 'crew', name: 'Cockpit crew', color: 'var(--s3)' }];
-
-function CostChart({ rows, stage }) {
-  const ref = useRef(null), w = useSize(ref);
-  const [hi, setHi] = useState(null);
-  const [asTable, setAsTable] = useState(false);
-  const ok = rows.filter((r) => r.c.inRange).sort((a, b) => a.c.total - b.c.total), out = rows.filter((r) => !r.c.inRange);
-  const max = Math.max(0.0001, ...ok.map((r) => r.c.total));
-  const rowH = 24, lw = 168, vw = 58, pw = Math.max(40, w - lw - vw), H = (ok.length + out.length) * rowH + 4;
-  const tipRow = hi != null ? ok[hi] : null;
-  return html`<div>
-    <div class="chart-head"><span class="chart-title">Cost per seat-mile on a ${num(stage)}-mile flight</span><${Legend} items=${COST_KEYS} /><span class="spacer"></span>
-      <button type="button" class="btn ghost sm" aria-pressed=${String(asTable)} onClick=${() => setAsTable(!asTable)}>${asTable ? 'Chart' : 'Table'}</button></div>
-    ${asTable ? html`<div class="table-wrap"><table class="dt"><thead><tr><th>Type</th><th class="r">Fuel</th><th class="r">Ownership</th><th class="r">Crew</th><th class="r">Total</th><th class="r">Block time</th></tr></thead>
-      <tbody>${[...ok, ...out].map((r) => html`<tr key=${r.m.id}><td>${r.m.name}</td>${r.c.inRange ? html`<td class="r">${cents(r.c.fuel)}</td><td class="r">${cents(r.c.own)}</td><td class="r">${cents(r.c.crew)}</td><td class="r"><b>${cents(r.c.total)}</b></td><td class="r">${num(r.c.bh, 1)} h</td>` : html`<td class="r muted" colspan="5">out of range</td>`}</tr>`)}</tbody></table></div>`
-      : html`<div class="chart" ref=${ref} style=${{ minHeight: '40px' }}>
-      ${rows.length === 0 && html`<div class="empty">Pick at least one type to compare.</div>`}
-      ${w > 0 && rows.length > 0 && html`<svg width=${w} height=${H} role="img" aria-label=${`Cost per seat-mile by type on a ${stage}-mile flight`}>
-        ${ok.map((r, i) => { const y = i * rowH + 2; let x = lw; return html`<g key=${r.m.id} class=${cx('mark', hi != null && hi !== i && 'dimmed')} onPointerEnter=${() => setHi(i)} onPointerLeave=${() => setHi(null)}>
-          <rect class="hit" x="0" y=${y - 2} width=${w} height=${rowH} />
-          <text class="lbl" x=${lw - 8} y=${y + 9} text-anchor="end" dominant-baseline="middle" style=${r.mine ? { fontWeight: 700 } : null}>${shortModel(r.m.id).slice(0, 24)}</text>
-          ${COST_KEYS.map((k, j) => { const bw = (r.c[k.key] / max) * pw; const el = html`<rect key=${k.key} x=${x + (j ? 2 : 0)} y=${y + 1} width=${Math.max(0.5, bw - (j ? 2 : 0))} height=${rowH - 8} rx=${j === 2 ? 3 : 0} fill=${k.color} />`; x += bw; return el; })}
-          <text class="val" x=${x + 6} y=${y + 9} dominant-baseline="middle">${cents(r.c.total)}</text>
-        </g>`; })}
-        ${out.map((r, i) => { const y = (ok.length + i) * rowH + 2; return html`<g key=${r.m.id}><text class="lbl" x=${lw - 8} y=${y + 9} text-anchor="end" dominant-baseline="middle">${shortModel(r.m.id).slice(0, 24)}</text><text x=${lw + 2} y=${y + 9} dominant-baseline="middle">out of range (${num(r.m.range / NM_PER_MI / 1.06)} mi)</text></g>`; })}
-      </svg>`}
-      ${tipRow && html`<div class="chart-tip" style=${{ top: hi * rowH + rowH + 'px', left: lw + 20 + 'px' }}><div class="t">${tipRow.m.name} · ${num(tipRow.m.seats)} seats · ${num(tipRow.c.bh, 1)} h block</div>
-        ${COST_KEYS.map((k) => html`<div class="r" key=${k.key}><span class="k" style=${{ background: k.color, height: '8px' }}></span><b>${cents(tipRow.c[k.key])}</b><span>${k.name}</span></div>`)}
-        <div class="r"><b>${cents(tipRow.c.total)}</b><span>total · ownership on ${money(tipRow.basis)} (${tipRow.basisNote})</span></div></div>`}
-    </div>`}
-  </div>`;
-}
-
-function RangeScatter({ rows, stage }) {
-  const ref = useRef(null), w = useSize(ref);
-  const [hi, setHi] = useState(null);
-  const H = 300, mg = { l: 40, r: 16, t: 12, b: 30 };
-  if (!rows.length) return html`<div ref=${ref}></div>`;
-  const xmax = Math.max(...rows.map((r) => r.m.range)) * 1.08, ymax = Math.max(...rows.map((r) => r.m.seats)) * 1.12;
-  const pw = Math.max(40, w - mg.l - mg.r), ph = H - mg.t - mg.b;
-  const X = (v) => mg.l + (v / xmax) * pw, Y = (v) => mg.t + (1 - v / ymax) * ph;
-  const tick = (maxV, n) => { const raw = maxV / n, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag, s = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag, out = []; for (let v = 0; v <= maxV; v += s) out.push(v); return out; };
-  const boxes = [];
-  const lab = rows.slice().sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || b.m.seats - a.m.seats).map((r) => { const t = shortModel(r.m.id).slice(0, 18), tw = t.length * 6, x = X(r.m.range) + 8, y = Y(r.m.seats) - 4; const fits = x + tw < w - 2 && !boxes.some((b) => x < b[0] + b[2] && x + tw > b[0] && y < b[1] + 12 && y + 12 > b[1]); if (fits) boxes.push([x, y, tw]); return fits ? { r, t, x, y } : null; }).filter(Boolean);
-  const stageNm = stage * NM_PER_MI * 1.06;
-  return html`<div>
-    <div class="chart-head"><span class="chart-title">Range and size</span><${Legend} items=${[{ name: 'Orderable or listed', color: 'var(--s1)' }, { name: 'In your fleet', color: 'var(--accent-2)' }]} /></div>
-    <div class="chart" ref=${ref} style=${{ height: H + 'px' }}>
-      ${w > 0 && html`<svg width=${w} height=${H} role="img" aria-label="Seats against range for the selected aircraft types">
-        ${tick(ymax, 5).map((v) => html`<g key=${'y' + v}><line class=${v === 0 ? 'axisline' : 'gridline'} x1=${mg.l} x2=${mg.l + pw} y1=${Math.round(Y(v)) + 0.5} y2=${Math.round(Y(v)) + 0.5} /><text x=${mg.l - 6} y=${Y(v)} text-anchor="end" dominant-baseline="middle">${num(v)}</text></g>`)}
-        ${tick(xmax, Math.max(3, Math.floor(pw / 90))).map((v) => html`<text key=${'x' + v} x=${X(v)} y=${H - 14} text-anchor="middle">${num(v)}</text>`)}
-        <text x=${mg.l + pw} y=${H - 1} text-anchor="end">range, nautical miles →</text><text x=${mg.l - 34} y="9">seats</text>
-        ${stageNm < xmax && html`<g><line class="cross" stroke-dasharray="4 3" x1=${X(stageNm)} x2=${X(stageNm)} y1=${mg.t} y2=${mg.t + ph} /><text x=${X(stageNm) + 4} y=${mg.t + 8}>needs ${num(stageNm)} nm for ${num(stage)} mi</text></g>`}
-        ${lab.map((l) => html`<text key=${'l' + l.r.m.id} class="lbl" x=${l.x} y=${l.y + 8}>${l.t}</text>`)}
-        ${rows.map((r, i) => html`<circle key=${r.m.id} class=${cx('mark', hi != null && hi !== i && 'dimmed')} cx=${X(r.m.range)} cy=${Y(r.m.seats)} r="5" fill=${r.mine ? 'var(--accent-2)' : 'var(--s1)'} stroke="var(--surface)" stroke-width="2" />`)}
-        ${rows.map((r, i) => html`<circle key=${'h' + r.m.id} cx=${X(r.m.range)} cy=${Y(r.m.seats)} r="12" fill="transparent" onPointerEnter=${() => setHi(i)} onPointerLeave=${() => setHi(null)} />`)}
-      </svg>`}
-      ${hi != null && rows[hi] && html`<div class="chart-tip" style=${{ top: Math.max(0, Y(rows[hi].m.seats) - 10) + 'px', left: X(rows[hi].m.range) > w / 2 ? undefined : X(rows[hi].m.range) + 14 + 'px', right: X(rows[hi].m.range) > w / 2 ? w - X(rows[hi].m.range) + 14 + 'px' : undefined }}>
-        <div class="t">${rows[hi].m.name}${rows[hi].mine ? ' · in your fleet' : ''}</div>
-        <div class="r"><b>${num(rows[hi].m.seats)}</b><span>seats (typical layout)</span></div><div class="r"><b>${num(rows[hi].m.range)}</b><span>nm range · ${num(rows[hi].m.range / NM_PER_MI / 1.06)} mi practical</span></div>
-        <div class="r"><b>${num(rows[hi].m.fuel)}</b><span>kg of fuel an hour · ${rows[hi].m.crew} in the cockpit</span></div></div>`}
-    </div>
-  </div>`;
-}
-
-function Compare({ store, picked, setPicked, candidates }) {
-  const st = store.game, me = store.me, cpi = st.world?.cpi || 1;
-  const [stage, setStage] = useState(800);
-  const [util, setUtil] = useState(() => clamp(Math.round(me.util || 9), 4, 16));
-  const rate = st.market?.leaseRate ?? 0.012;
-  const rows = candidates.filter((x) => picked.has(x.m.id)).map((x) => ({ ...x, c: costOf(x.m, stage, util, st.world?.fuel || 0, rate, x.basis, cpi) }));
-  // groups: tick or untick several types at once (by what you fly, what can make the trip, size, maker)
-  const groups = useMemo(() => {
-    const g = [];
-    const add = (id, label, test, what) => { const ids = candidates.filter(test).map((x) => x.m.id); if (ids.length > 1 || (ids.length === 1 && id === 'mine')) g.push({ id, label, ids, what }); };
-    add('mine', 'In my fleet', (x) => x.mine, 'the types you already fly');
-    add('fits', `Can fly ${num(stage)} mi`, (x) => stage * NM_PER_MI * 1.06 <= x.m.range, `every type with the range for a ${num(stage)}-mile flight`);
-    add('s1', 'Under 100 seats', (x) => x.m.seats < 100, 'the smallest jets');
-    add('s2', '100–149 seats', (x) => x.m.cat !== 'WB' && x.m.seats >= 100 && x.m.seats < 150, 'small narrowbodies');
-    add('s3', '150+ seat narrowbodies', (x) => x.m.cat !== 'WB' && x.m.seats >= 150, 'large narrowbodies');
-    add('wb', 'Widebodies', (x) => x.m.cat === 'WB', 'twin-aisle aircraft');
-    add('e2', 'Twin-engined', (x) => x.m.engines === 2, 'aircraft with two engines');
-    add('c2', 'Two-pilot cockpit', (x) => x.m.crew === 2, 'aircraft flown without a flight engineer');
-    const makers = new Map(); for (const x of candidates) { const k = /Douglas/.test(x.m.maker || '') ? 'Douglas' : x.m.maker || ''; if (k) makers.set(k, (makers.get(k) || 0) + 1); }
-    for (const [mk] of [...makers.entries()].filter((e) => e[1] > 1).sort((a, b) => b[1] - a[1])) add('m' + mk, mk, (x) => (/Douglas/.test(x.m.maker || '') ? 'Douglas' : x.m.maker) === mk, `every ${mk} type on offer`);
-    return g;
-  }, [candidates, stage]);
-  const groupClick = (grp, e) => {
-    if (e.shiftKey || e.altKey) { setPicked(new Set(grp.ids)); return; }                 // only this group
-    const s = new Set(picked), allOn = grp.ids.every((id) => s.has(id));
-    for (const id of grp.ids) { if (allOn) s.delete(id); else s.add(id); }
-    setPicked(s);
-  };
-  return html`<${Panel} class="mb-3" title="Compare types" sub=${`Fuel, ownership and cockpit crew at today's prices (fuel ${(st.world?.fuel || 0).toFixed(2)} dollars a gallon)`}
-    tip=${tip('Compare types', 'An estimate for ranking aircraft on one flight length: fuel, ownership and cockpit crew per seat-mile. Cabin crew, maintenance, airport fees and passenger service are left out.', ['Jet fuel', `$${(st.world?.fuel || 0).toFixed(2)} a gallon`], ['Lease factor', `${pct(rate, 2)} of value a month`], { note: 'What your own routes really cost per seat-mile is on the Profile tab.' })}>
-    <div class="row mb-2">
-      <${NumberField} label="Stage length" small=${true} width=${110} value=${stage} min=${100} max=${9000} step=${100} unit="mi" onChange=${(v) => setStage(Math.round(v))} tip=${tip('Stage length', 'The length of one flight, in statute miles. Short flights spend more of their time climbing and on the ground, so every type costs more per seat-mile on them.', 'Types that cannot fly this far are listed as out of range.')} />
-      <div class="field"><span class="label"><span>Quick pick</span></span><div class="row tight">${[300, 600, 1000, 1800, 3500, 5500].map((d) => html`<button type="button" key=${d} class=${cx('chip', stage === d && 'on')} onClick=${() => setStage(d)}>${num(d)}</button>`)}</div></div>
-      <${NumberField} label="Aircraft use" small=${true} width=${128} value=${util} min=${3} max=${18} step=${0.5} unit="h/day" onChange=${setUtil} tip=${gloss('util', { note: 'The more hours an aircraft flies, the thinner its monthly ownership cost is spread.' })} />
-    </div>
-    <div class="row tight mb-2" role="group" aria-label="Groups of types">
-      <span class="muted small nsf-grouplabel">Groups</span>
-      <button type="button" class=${cx('chip nsf-toggle nsf-group', picked.size >= candidates.length && candidates.length > 0 && 'on', picked.size > 0 && picked.size < candidates.length && 'part')} aria-pressed=${String(picked.size >= candidates.length && candidates.length > 0)}
-        data-tip=${tip('All types', `Tick all ${num(candidates.length)} types, or untick them all when every one is ticked.`)} onClick=${() => setPicked(picked.size >= candidates.length ? new Set() : new Set(candidates.map((x) => x.m.id)))}><span class="pip"></span>All <span class="muted">${num(candidates.length)}</span></button>
-      ${groups.map((grp) => { const n = grp.ids.filter((id) => picked.has(id)).length, all = n === grp.ids.length; return html`<button type="button" key=${grp.id} class=${cx('chip nsf-toggle nsf-group', all && 'on', n > 0 && !all && 'part')} aria-pressed=${all ? 'true' : n ? 'mixed' : 'false'}
-        data-tip=${tip(grp.label, `Click to ${all ? 'untick' : 'tick'} ${grp.what}: ${plural('type', grp.ids.length)}${n && !all ? `, ${n} ticked now` : ''}.`, { note: 'Shift-click to compare only this group.' })} onClick=${(e) => groupClick(grp, e)}><span class="pip"></span>${grp.label} <span class="muted">${num(grp.ids.length)}</span></button>`; })}
-      <span class="muted xs">${num(rows.length)} of ${num(candidates.length)} ticked · Shift-click a group to show only it</span>
-    </div>
-    <div class="row tight mb-3" role="group" aria-label="Types to compare">
-      ${candidates.map((x) => html`<button type="button" key=${x.m.id} class=${cx('chip nsf-toggle', picked.has(x.m.id) && 'on')} aria-pressed=${String(picked.has(x.m.id))} title=${`${x.m.name} — ${x.basisNote}`}
-        onClick=${() => { const s = new Set(picked); if (s.has(x.m.id)) s.delete(x.m.id); else s.add(x.m.id); setPicked(s); }}><span class="pip"></span>${shortModel(x.m.id)}</button>`)}
-      <button type="button" class="linkbtn small" title="Untick every type. Tick types here or in the first column of the table below." onClick=${() => setPicked(new Set())}>None</button>
-    </div>
-    <div class="grid">
-      <div class="c7"><${CostChart} rows=${rows} stage=${stage} /></div>
-      <div class="c5"><${RangeScatter} rows=${rows} stage=${stage} /></div>
-    </div>
-    <div class="muted xs mt-3">How it is worked out, per flight: block time = distance ÷ cruise speed + 27 min · fuel = burn (kg/h) × block time at ${`$${(st.world?.fuel || 0).toFixed(2)}`} a gallon · ownership = monthly lease factor (${pct(rate, 2)} today) × the price shown, spread over ${num(util, 1)} block hours a day · cockpit crew = pilots × ${money(PILOT_HOUR_2020 * cpi)} a block hour (an assumption: $${PILOT_HOUR_2020} in 2020 dollars). The sum is divided by typical seats × miles. Cabin crew, maintenance, airport fees and passenger service are left out, so use it to rank types, not to forecast a route — the Routes planner does that.</div>
-  <//>`;
-}
-
 // =====================================================================================================
 // Market: dialogs
 // =====================================================================================================
@@ -657,126 +536,6 @@ function OrderDialog({ store, item, onClose, fin0 }) {
       ? html`A lessor takes aircraft from its own order book: no deposit and no purchase, delivery in 7–9 months, then an 8-year lease at roughly <b>${money(item.price * (mk.leaseRate || 0))} a month</b> each at today's rates (set at delivery).`
       : html`About <b>${money(item.price * qty)}</b> before volume discounts (orders of 5 or more are cheaper; the confirmation states the final price). A deposit is taken now and the balance is due at each delivery${fin === 'loan' ? ', financed by a secured loan' : ' — in cash, or by a loan if the cash is not there'}. Cancelling later forfeits the deposit.`}</div></div>
   <//>`;
-}
-
-// =====================================================================================================
-// Market
-// =====================================================================================================
-/** The earlier market (three tables and the comparison charts), kept as Market › Classic. The market itself is _shop.js. */
-function ClassicMarket({ store, sub }) {
-  const st = store.game, me = store.me, g = st.game, mk = st.market || { used: [], catalogue: [] }, cpi = st.world?.cpi || 1, P = store.staticData?.params || {};
-  const view = ['used', 'new', 'standing'].includes(sub) ? sub : 'used';
-  const [offer, setOffer] = useState(null);
-  const [order, setOrder] = useState(null);
-  const [picked, setPicked] = useState(null);
-  const [so, setSo] = useState({ model: null, maxAge: 15, maxPrice: 10, qty: 1, how: 'cash' });
-  const used = (mk.used || []).filter((L) => !L.mine), mine = (mk.used || []).filter((L) => L.mine);
-  const usedFilter = useCallback((m) => m.from <= g.year - 2, [g.year]);
-  const myModels = useMemo(() => new Set((me.fleet || []).map((p) => p.model)), [me.fleet]);
-  const candidates = useMemo(() => {
-    const out = new Map();
-    for (const c of mk.catalogue || []) { const m = aircraft(c.id); if (m) out.set(c.id, { m, basis: c.price, basisNote: c.launch ? 'launch price' : 'new price today', mine: myModels.has(c.id), cat: c }); }
-    for (const id of myModels) { if (out.has(id)) continue; const m = aircraft(id), ps = (me.fleet || []).filter((p) => p.model === id); if (m) out.set(id, { m, basis: sum(ps, (p) => p.value) / ps.length, basisNote: 'average appraised value of yours', mine: true }); }
-    for (const L of used) { if (out.has(L.model)) continue; const m = aircraft(L.model), ls = used.filter((x) => x.model === L.model); if (m) out.set(L.model, { m, basis: sum(ls, (x) => x.value) / ls.length, basisNote: 'average appraised value of used listings', mine: false }); }
-    return [...out.values()].sort((a, b) => a.m.seats - b.m.seats);
-  }, [mk.catalogue, mk.used, myModels]);
-  const pickedSet = picked || new Set(candidates.filter((x) => x.mine || (x.cat && !x.cat.launch)).slice(0, 14).map((x) => x.m.id));
-  // when offers on a listing are decided: its decision month, or — for an older listing nobody has bid on — a short window after the first offer
-  const decidedT = (L) => (L.firmT > g.t ? L.firmT : L.offers === 0 && g.phase !== 'lobby' ? g.t + Math.max(1, Math.floor((g.window || 0) / 4)) : g.t);
-  const offerOf = (L) => { const o = L.myOffer; if (!o) return null; return `${o.mode === 'lease' ? `Lease ${o.term} mo` : `Buy ${money(o.amount)} ${o.finance === 'loan' ? 'loan' : 'cash'}`}${o.standing ? ' · standing' : ''}`; };
-  const live = offer && (mk.used || []).find((L) => L.id === offer);
-  const addStanding = async () => { const r = await store.act({ type: 'standingAdd', model: so.model, maxAge: so.maxAge, maxPrice: Math.round(so.maxPrice * 1e6), qty: so.qty, mode: so.how === 'lease' ? 'lease' : 'buy', finance: so.how === 'loan' ? 'loan' : 'cash' }); if (r.ok) setSo({ ...so, model: null }); };
-  const standing = me.standing || [];
-  return html`<div>
-    <div class="row mb-3"><${PillTabs} small=${true} value=${view} onChange=${(v) => go('fleet', 'market', 'classic', v)} tabs=${[{ id: 'used', label: 'Used aircraft', badge: used.length, tip: 'Aircraft listed by dealers, failed airlines and other players: sealed offers, to buy or (some) to lease' }, { id: 'new', label: 'New aircraft', badge: (mk.catalogue || []).length, tip: gloss('order') }, { id: 'standing', label: 'Standing buy orders', badge: standing.length, tip: 'Automatic offers at the asking price on used listings that match a type, age and price you set' }]} />
-      <span class="spacer"></span><span class="muted small term" tabindex="0" data-tip=${gloss('lease')} data-tip-pos="left">Lease factor today ${pct(mk.leaseRate || 0, 2)} of value a month${mk.lessorCap < 99 ? ` · lessors place up to ${mk.lessorCap} aircraft a year with you` : ''}</span></div>
-
-    ${view === 'used' && html`<div>
-      <${Panel} class="mb-3" flush=${true} title="Used aircraft for sale" sub="Sealed offers: the best one at or above the asking price wins on the decision date">
-        <${DataTable} rows=${used} defaultSort=${{ key: 'firmT', dir: 'asc' }} maxHeight=${560} rowClass=${(L) => (L.myOffer ? 'selected' : '')}
-          empty="Nothing on the used market this month. Dealers list aircraft every month; a standing buy order bids for you when a match appears."
-          columns=${[
-            { key: 'model', label: 'Type', sort: (L) => aircraft(L.model)?.name, render: (L) => html`<${TypeCell} model=${L.model} strong=${true} extra=${[['This aircraft', `${num(L.age, 1)} years old`], ['Asking · appraised', `${money(L.ask)} · ${money(L.value)}`]]} />${L.hush ? html` <${Badge} tip=${tip('Hush kit fitted', 'A Stage 2 aircraft that may keep flying after the noise deadline: nothing more to pay.')}>hush kit<//>` : aircraft(L.model)?.stage === 2 ? html` <${Badge} kind="warn" tip=${gloss('stage3', aircraft(L.model)?.hushkit ? ['A kit for this type', money(newPrice(aircraft(L.model), cpi) * (P.hushkitPct || 0))] : { warn: 'No hush kit exists for this type.' })}>Stage 2<//>` : ''}${L.note ? html` <${Badge} kind="info" tip=${tip('Fleet sale', `${L.note}: these aircraft came onto the market together, usually below normal values.`)}>fleet sale<//>` : ''}` },
-            { key: 'seats', label: 'Seats', align: 'right', sort: (L) => aircraft(L.model)?.seats, render: (L) => num(aircraft(L.model)?.seats), tip: 'Seats in the type’s usual layout. You choose your own on the Cabins tab once you have it.' },
-            { key: 'age', label: 'Age', align: 'right', format: (v) => `${num(v, 1)} y`, tip: gloss('age') },
-            { key: 'ask', label: 'Ask', align: 'right', format: (v) => money(v), tip: tip('Asking price', 'The least the seller accepts. The highest sealed offer at or above it wins and pays what it bid.') },
-            { key: 'value', label: 'Appraised', align: 'right', format: (v) => money(v), tip: gloss('appraisal') },
-            { key: 'vs', label: 'Ask vs value', align: 'right', sort: (L) => L.ask / L.value - 1, tip: tip('Ask vs value', 'Asking price against appraised value. Negative: listed below what the market would normally pay, often a fleet sale.'), render: (L) => html`<span class=${L.ask < L.value * 0.9 ? 'pos' : undefined}>${pct(L.ask / L.value - 1, 0, { sign: true })}</span>` },
-            { key: 'checkT', label: 'Heavy check in', align: 'right', sort: (L) => L.checkT, tip: gloss('heavyCheck', { note: 'Amber: due within a year of buying it.' }), render: (L) => html`<span class=${L.checkT - g.t <= 12 ? 'warn-text' : ''} data-tip=${tip('Next heavy check', deadlineLabel(L.checkT, st), ['Cost, about', money(newPrice(aircraft(L.model), cpi) * (P.heavyCheckPct ?? 0.045))])}>${plural('month', Math.max(0, L.checkT - g.t))}</span>` },
-            { key: 'leasable', label: 'Lease', tip: gloss('lease'), render: (L) => (L.leasable ? html`<${Badge} kind="ok" tip=${tip('Can be leased', 'Instead of buying, ask to rent it. If several airlines ask, the lessor picks one at random; a buyer at the asking price beats any lease request.', ['Rent on a 5-year lease, about', `${money(L.value * (mk.leaseRate || 0))} a month`], ['Deposit', money(L.value * (mk.leaseRate || 0) * depositMonths(P))])}>can lease<//>` : html`<span class="muted" title="Offered for sale only: buy it with cash or a loan">sale only</span>`) },
-            { key: 'firmT', label: 'Decided', sort: (L) => decidedT(L), tip: tip('Decided', 'When the offers on a listing are opened. A new listing takes offers for half a decision window first.', { note: 'Offers can be changed or withdrawn until then.' }), render: (L) => (L.firmT > g.t ? deadlineLabel(L.firmT, st, { inclusive: true })
-              : decidedT(L) > g.t ? html`<span title="Nobody has bid on this older listing: a first offer opens a short window for rivals to answer">${deadlineLabel(decidedT(L), st, { inclusive: true })} <span class="muted">after an offer</span></span>`
-                : html`<span title="Offers are decided when this month ends">month end · ${realTimeFor(1, st)}</span>`) },
-            { key: 'seller', label: 'Seller', format: (v) => v || html`<span class="muted">dealer</span>`, tip: 'A dealer, or the airline that listed it. A player’s listing can be withdrawn by its owner until it sells.' },
-            { key: 'offers', label: 'Offers', align: 'right', format: (v) => (v ? num(v) : '—'), tip: 'Sealed offers on the listing so far, yours included. Their sizes are not shown.' },
-            { key: 'mine', label: 'Your offer', sort: (L) => (L.myOffer ? 1 : 0), render: (L) => (L.myOffer ? html`<${Badge} kind="accent" tip=${tip('Your offer', L.myOffer.mode === 'lease' ? `A request to lease it for ${L.myOffer.term} months.` : `${money(L.myOffer.amount)}, paid ${L.myOffer.finance === 'loan' ? 'with a secured loan' : 'in cash'} if it wins.`, ['Decided', deadlineLabel(decidedT(L), st, { inclusive: true })], L.myOffer.standing ? { note: 'Placed by one of your standing buy orders.' } : null)}>${offerOf(L)}<//>` : '') },
-            { key: 'act', label: '', sort: false, align: 'right', render: (L) => html`<div class="row tight nowrap end"><${Btn} small=${true} kind=${L.myOffer ? undefined : 'primary'} tipPos="left" tip=${tip(L.myOffer ? 'Change your offer' : 'Make a sealed offer', 'Buy it with cash or a loan' + (L.leasable ? ', or ask to lease it.' : '. It is not for lease.'), ['Asking price', money(L.ask)], { note: 'Nothing is paid until it is decided.' })} onClick=${() => setOffer(L.id)}>${L.myOffer ? 'Change' : 'Offer'}<//>${L.myOffer && html`<${Btn} small=${true} kind="ghost" tip="Take your offer back. Free; you can offer again later." tipPos="left" onClick=${() => store.act({ type: 'offerCancel', listingId: L.id })}>Withdraw<//>`}</div>` },
-          ]} />
-      <//>
-      <${Panel} flush=${true} title="Your listings" sub="Aircraft you put up for sale">
-        <${DataTable} rows=${mine} empty="You have nothing listed. Select owned aircraft on the Aircraft tab to list them at your price."
-          columns=${[
-            { key: 'model', label: 'Type', sort: (L) => aircraft(L.model)?.name, render: (L) => html`<${TypeCell} model=${L.model} label=${aircraft(L.model)?.name || L.model} />` },
-            { key: 'age', label: 'Age', align: 'right', format: (v) => `${num(v, 1)} y` },
-            { key: 'ask', label: 'Your ask', align: 'right', format: (v) => money(v), tip: gloss('listing') },
-            { key: 'value', label: 'Appraised', align: 'right', format: (v) => money(v), tip: gloss('appraisal') },
-            { key: 'offers', label: 'Offers', align: 'right', format: (v) => num(v), tip: 'Sealed offers from other airlines so far. The best one at or above your ask wins at the end of a month.' },
-            { key: 'expT', label: 'Listed until', render: (L) => deadlineLabel(L.expT, st), tip: 'An unsold listing comes off the market on this date.' },
-            { key: 'act', label: '', sort: false, align: 'right', render: (L) => html`<${Btn} small=${true} tipPos="left" tip=${tip('Withdraw the listing', 'The aircraft comes back into your fleet, idle. Free.', L.offers ? { warn: `${plural('offer', L.offers)} on it would lapse.` } : null)} onClick=${() => store.act({ type: 'unlist', listingId: L.id })}>Withdraw<//>` },
-          ]} />
-      <//>
-    </div>`}
-
-    ${view === 'new' && html`<div>
-      <${Compare} store=${store} picked=${pickedSet} setPicked=${setPicked} candidates=${candidates} />
-      <${Panel} flush=${true} title=${`New aircraft you can order in ${g.year}`} sub="Prices are after the manufacturer's current discounts" tip=${gloss('order')}>
-        <${DataTable} rows=${(mk.catalogue || []).map((c) => ({ ...c, m: aircraft(c.id) })).filter((c) => c.m)} defaultSort=${{ key: 'seats', dir: 'asc' }} maxHeight=${620} empty="Nothing is on offer this year."
-          columns=${[
-            { key: 'cmp', label: '', sort: false, width: 28, tip: 'Tick a type to include it in the comparison charts above', render: (c) => html`<input type="checkbox" aria-label=${`Compare ${c.m.name}`} title="Include in the comparison charts above" checked=${pickedSet.has(c.id)} onChange=${() => { const s = new Set(pickedSet); if (s.has(c.id)) s.delete(c.id); else s.add(c.id); setPicked(s); }} />` },
-            { key: 'name', label: 'Type', sort: (c) => c.m.name, render: (c) => html`<${TypeCell} model=${c.id} label=${c.m.name} strong=${true} width=${48} extra=${[['Price today', money(c.price)], ['First delivery', deadlineLabel(g.t + c.lead, st)]]} />${c.launch ? html` <${Badge} kind="accent" tip=${tip('Launch order', `Not flying yet: first deliveries in ${c.m.from}. Launch customers pay ${pct(P.launchDiscount ?? 0.2)} less.`)}>launch ${c.m.from}<//>` : ''}${myModels.has(c.id) ? html` <${Badge} tip=${gloss('family', { note: 'You already operate this type: no new family cost.' })}>in fleet<//>` : ''}` },
-            { key: 'cat', label: 'Body', sort: (c) => c.m.cat, render: (c) => (c.m.cat === 'WB' ? 'Wide' : 'Narrow'), tip: tip('Body', 'Narrowbody: one aisle. Widebody: two aisles, longer turns, room for long-haul premium cabins and more belly cargo.') },
-            { key: 'seats', label: 'Seats', align: 'right', sort: (c) => c.m.seats, render: (c) => num(c.m.seats), tip: 'Seats in the manufacturer’s usual layout. Your own layout can hold more or fewer on the same floor.' },
-            { key: 'range', label: 'Range nm', align: 'right', sort: (c) => c.m.range, render: (c) => html`<span title=${`About ${num(c.m.range / NM_PER_MI / 1.06)} statute miles between airports, with reserves`}>${num(c.m.range)}</span>`, tip: tip('Range', 'In nautical miles with a full cabin. A route needs about 6% more than its distance; hover a figure for the statute miles it reaches.') },
-            { key: 'fuel', label: 'Fuel kg/h', align: 'right', sort: (c) => c.m.fuel, render: (c) => num(c.m.fuel), tip: tip('Fuel burn', 'Kilograms of fuel per block hour.', ['Jet fuel today', `$${(st.world?.fuel || 0).toFixed(2)} a gallon`], ['1,000 kg an hour costs', `${money((1000 / KG_PER_GAL) * (st.world?.fuel || 0))} an hour`]) },
-            { key: 'fps', label: 'kg / seat-h', align: 'right', sort: (c) => c.m.fuel / c.m.seats, render: (c) => num(c.m.fuel / c.m.seats, 1), tip: tip('Fuel per seat-hour', 'Fuel burn ÷ typical seats: the fairest single number for comparing how thirsty two types are. Lower is thriftier.') },
-            { key: 'crew', label: 'Cockpit', align: 'right', sort: (c) => c.m.crew, render: (c) => (c.m.crew === 3 ? html`<span class="warn-text" title="Two pilots and a flight engineer: about 38% more cockpit cost per hour">3</span>` : '2'), tip: tip('Cockpit crew', 'Two pilots, or two pilots and a flight engineer on older designs. A third seat adds about 38% to cockpit cost per block hour.') },
-            { key: 'price', label: 'Price', align: 'right', format: (v) => money(v), tip: gloss('order', { note: 'Per aircraft, before the volume discount.' }) },
-            { key: 'disc', label: 'vs list', align: 'right', sort: (c) => c.price / c.list - 1, render: (c) => (c.price < c.list * 0.995 ? html`<span title=${`List price ${money(c.list)}`}>${pct(c.price / c.list - 1, 0)}</span>` : '—'), tip: tip('Against list price', 'The manufacturer’s discount today. It is deeper for launch orders, for types the market wants less and in a weak economy.') },
-            { key: 'lead', label: 'First delivery', sort: (c) => c.lead, render: (c) => html`<span title=${`${plural('month', c.lead)} from the order; later aircraft of the same order follow month by month`}>${deadlineLabel(g.t + c.lead, st)}</span>`, tip: tip('First delivery', 'When the first aircraft of an order placed today would arrive: your place in the manufacturer’s queue, 12–36 months out.', { note: 'From 1988 a lessor can place a type in production in 7–9 months.' }) },
-            { key: 'des', label: 'Market appeal', align: 'right', format: (v) => pct(v), tip: tip('Market appeal', 'How much the market wants this type today, 100% = fully wanted. Fuel burn, noise class and a third cockpit seat pull it down.', 'It multiplies what the aircraft is worth used, and so what you get back when you sell.') },
-            { key: 'act', label: '', sort: false, align: 'right', render: (c) => html`<${Btn} small=${true} kind="primary" tipPos="left" tip=${tip(`Order ${shortModel(c.id)}`, 'Choose how many and how to pay; nothing is ordered until you confirm.', ['Price today', money(c.price)], ['Deposit per aircraft', `${money(c.price * (P.depositPct ?? 0.15))} (${pct(P.depositPct ?? 0.15)})`], ['First delivery', deadlineLabel(g.t + c.lead, st)])} onClick=${() => setOrder(c)}>Order<//>` },
-          ]} />
-      <//>
-    </div>`}
-
-    ${view === 'standing' && html`<div class="grid">
-      <${Panel} class="c7" flush=${true} title="Standing buy orders" sub="Each month they bid the asking price on matching used listings">
-        <${DataTable} rows=${standing} empty="No standing orders. Use them to pick up a type as soon as it is listed, even while you are away."
-          columns=${[
-            { key: 'model', label: 'Type', sort: (s) => aircraft(s.model)?.name, render: (s) => html`<${TypeCell} model=${s.model} label=${aircraft(s.model)?.name || s.model} />` },
-            { key: 'maxAge', label: 'Up to', align: 'right', format: (v) => `${num(v)} years old`, tip: 'Listings of older aircraft are ignored' },
-            { key: 'maxPrice', label: 'Paying up to', align: 'right', format: (v) => money(v), tip: 'The order offers the asking price, and only on listings asking no more than this' },
-            { key: 'qty', label: 'Still wanted', align: 'right', format: (v) => num(v), tip: 'Aircraft the order still has to win before it ends by itself' },
-            { key: 'mode', label: 'How', format: (v, s) => (v === 'lease' ? 'Lease' : s.finance === 'loan' ? 'Buy with a loan' : 'Buy with cash') },
-            { key: 'act', label: '', sort: false, align: 'right', render: (s) => html`<${Btn} small=${true} tipPos="left" tip="Stops the order. Offers it has already placed stay in until you withdraw them on the Used aircraft tab." onClick=${() => store.act({ type: 'standingDel', id: s.id })}>Remove<//>` },
-          ]} />
-      <//>
-      <${Panel} class="c5" title="New standing order" sub=${`${standing.length} of 8 used`} tip=${tip('Standing buy order', 'Each month it offers the asking price on every used listing that matches, until it has won the number you want. It works while you are away.', { note: 'Free to place and to remove. A higher bid from a rival still wins the listing.' })}>
-        <div class="form-grid">
-          <${AircraftPicker} label="Type" value=${so.model} onChange=${(v) => setSo({ ...so, model: v })} filter=${usedFilter} />
-          <${NumberField} label="Maximum age" value=${so.maxAge} min=${1} max=${40} unit="years" onChange=${(v) => setSo({ ...so, maxAge: v })} tip=${gloss('age', { note: 'Older listings are skipped.' })} />
-          <${NumberField} label="Maximum price" value=${so.maxPrice} min=${0.1} max=${500} step=${0.5} digits=${1} unit="$M" onChange=${(v) => setSo({ ...so, maxPrice: v })}
-            tip=${tip('Maximum price', 'In millions of dollars per aircraft. The order pays the asking price, never more, and skips listings that ask more than this.', so.model && used.some((L) => L.model === so.model) ? ['Listed now, cheapest', money(Math.min(...used.filter((L) => L.model === so.model).map((L) => L.ask)))] : null)} />
-          <${NumberField} label="How many" value=${so.qty} min=${1} max=${20} onChange=${(v) => setSo({ ...so, qty: Math.round(v) })} />
-          <${Select} label="How" value=${so.how} onChange=${(v) => setSo({ ...so, how: v })} options=${[{ value: 'cash', label: 'Buy with cash' }, { value: 'loan', label: 'Buy with a loan' }, { value: 'lease', label: 'Lease (leasable listings only)' }]} />
-        </div>
-        <div class="row mt-3"><${Btn} kind="primary" disabled=${!so.model || standing.length >= 8} tip=${standing.length >= 8 ? why('You already have eight standing orders: remove one first.') : !so.model ? why('Choose the aircraft type first.') : 'It bids each time a month runs. Free; remove it at any time.'} onClick=${addStanding}>Place standing order<//></div>
-        <div class="muted xs mt-2">A standing order offers the asking price on every matching listing until it has what it wants. Offers are decided on each listing's decision date; a higher bid from a rival still wins.</div>
-      <//>
-    </div>`}
-    ${live && html`<${OfferDialog} key=${live.id} store=${store} L=${live} onClose=${() => setOffer(null)} />`}
-    ${order && html`<${OrderDialog} store=${store} item=${order} onClose=${(ok) => { setOrder(null); if (ok) go('fleet', 'orders'); }} />`}
-  </div>`;
 }
 
 // =====================================================================================================
@@ -953,7 +712,7 @@ function ProfileTab({ store }) {
 // =====================================================================================================
 // the screen
 // =====================================================================================================
-const SHOP_KIT = { OfferDialog, OrderDialog, ListDialog, Classic: ClassicMarket, costOf, dealerPct, earlyPenalty, depositMonths };
+const SHOP_KIT = { OfferDialog, OrderDialog, ListDialog, costOf, dealerPct, earlyPenalty, depositMonths };
 export default function Fleet({ store, args }) {
   const st = store.game, me = store.me;
   const cssOk = useCss();
