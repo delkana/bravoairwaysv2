@@ -688,3 +688,13 @@ Tabs are **My fleet · Plan ahead · Cabins · Market · Rivals' fleets**.
 - **Cabins** leads with ready-made layouts; the seat editor speaks in share of floor and economy seats displaced, not units.
 - **Orders** is now Market › On order (`fleet/orders` still lands there).
 - **Rivals' fleets** (was All airlines) opens by airline and drops share, seats, hours a day, leased and widebody columns.
+
+### 15.10 Buying: can I afford it, and what cabin will it have
+
+- The type page has **Can you afford one?**: every way to get the type with the cash it takes up front, the monthly bill
+  after (loan payment at the airline's own rate, or rent) and a verdict against cash and unused credit line. The offer
+  and order dialogs repeat the verdict for the exact bid or quantity, and say what happens on arrival (idle, cabin, a
+  heavy check due within a year).
+- **Cabin it arrives with**: an arrival takes the airline's standard layout for its type. Before the airline has one of
+  the type, the type page offers the ready-made layouts free (action `cfg` with a model and no aircraft). A used aircraft
+  takes the buyer's standard, whatever its last owner fitted.

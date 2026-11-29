@@ -172,6 +172,7 @@ export function resolveOffers(game, t) {
     if (!win) { L.offers = {}; keep.push(L); continue; }
     const air = win.air, plane = { ...L.plane, id: nid(game, 'p'), acqT: t, status: 'active', base: null, chain: [], holds: [], dep0: null };
     plane.reg = tailNumber(game, air); if (!air.cfg[plane.model]) air.cfg[plane.model] = air.archetype === 'startup' ? 'dense' : 'std';
+    plane.cfg = null; // it takes the buyer's standard cabin for the type, whatever its last owner fitted
     if (win.mode === 'buy') {
       plane.own = 'own'; plane.book = win.amount;
       if (win.finance === 'loan') takeLoan(game, air, P.usedLoanPct * Math.min(win.amount, L.value), 96, 'secured', t);

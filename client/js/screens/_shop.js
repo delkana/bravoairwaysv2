@@ -2,12 +2,12 @@
 // a page per type, a place to sell or hand back your own aircraft, and one list of everything you have in play.
 // Deep links: go('fleet', 'market') · go('fleet', 'market', 'type', model) · go('fleet', 'market', 'sell') · go('fleet', 'market', 'deals')
 // The dialogs and the cost model live in fleet.js and are handed in as `kit`, so the two files do not import each other.
-import { html, useState, useMemo, useRef } from '/vendor/preact.mjs';
-import { go, href, money, pct, num, cents, dateShort, deadlineLabel, aircraft, plural, sum, clamp, apCode } from '../lib.js';
+import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
+import { api, go, href, money, pct, num, cents, dateShort, deadlineLabel, aircraft, plural, sum, clamp, apCode } from '../lib.js';
 import { cx, Panel, Btn, PillTabs, Badge, DataTable, NumberField, Select, Toggle, TextField, EmptyState, confirmDialog, tip } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
 import { PlaneIcon, planeTip } from '../gfx.js';
-import { NM_PER_MI, shortModel } from './_nsf.js';
+import { NM_PER_MI, shortModel, useLoad } from './_nsf.js';
 
 const famOf = (model) => aircraft(model)?.family || model;
 /** statute miles between airports a type can fly with a full cabin and reserves */
@@ -108,6 +108,69 @@ function ShopHome({ store, kit, f, setF, stage, route }) {
   </div>`;
 }
 
+/** monthly payment on a loan of `principal` at a yearly `rate` over `months` */
+const payOf = (principal, rate, months) => { const r = rate / 12; return r ? (principal * r) / (1 - Math.pow(1 + r, -months)) : principal / months; };
+const CABIN_NAMES = [['F', 'First'], ['J', 'Business'], ['W', 'Premium'], ['Y', 'Economy']];
+const cabinSeats = (cfg) => CABIN_NAMES.reduce((n, [k]) => n + (cfg?.[k] || 0), 0);
+const cabinWords = (cfg) => (cfg ? CABIN_NAMES.filter(([k]) => cfg[k] > 0).map(([k, name]) => `${num(cfg[k])} ${name}`).join(', ') + (cfg.dense ? ', tight pitch' : '') : '');
+const sameCabin = (a, b) => !!a && !!b && CABIN_NAMES.every(([k]) => (a[k] || 0) === (b[k] || 0)) && !!a.dense === !!b.dense;
+
+/** every way to get the type, with the cash it takes up front, the monthly bill after, and whether you can cover it today */
+function Afford({ store, kit, x, rate }) {
+  const st = store.game, me = store.me, P = store.staticData?.params || {};
+  const cash = me.cash || 0, credit = Math.max(0, (me.revolver?.limit || 0) - (me.revolver?.drawn || 0));
+  const apr = (st.world?.baseRate ?? 0.08) + (me.credit?.spread ?? 0.03);
+  const depPct = P.depositPct ?? 0.15, depM = kit.depositMonths(P), usedLoan = P.usedLoanPct ?? 0.75, newTerm = P.loanTermMonths ?? 144;
+  const net = me.fin?.length ? me.fin[me.fin.length - 1].net : null;
+  const rows = [];
+  if (x.cat) {
+    const p = x.newP, bal = p * (1 - depPct);
+    rows.push({ id: 'nc', way: 'Order new, pay cash', now: p * depPct, later: `then ${money(bal)} when it arrives`, month: 0 });
+    rows.push({ id: 'nl', way: 'Order new, with a loan', now: p * depPct, later: `then ${money(Math.max(0, bal - p * 0.8))} when it arrives`, month: payOf(p * 0.8, apr, newTerm), term: `${num(newTerm / 12)} years` });
+    if (x.leaseNew) { const rent = p * rate * 0.92 * 1.08; rows.push({ id: 'nr', way: 'Lease a new one', now: 0, later: `then a ${money(rent * depM)} deposit when it arrives`, month: rent, term: '8 years' }); }
+  }
+  const u = x.used.slice().sort((a, b) => a.ask - b.ask)[0];
+  if (u) {
+    const loan = usedLoan * Math.min(u.ask, u.value);
+    rows.push({ id: 'uc', way: 'Buy the cheapest used, cash', now: u.ask, later: 'when offers are decided', month: 0 });
+    rows.push({ id: 'ul', way: 'Buy the cheapest used, with a loan', now: u.ask - loan, later: 'when offers are decided', month: payOf(loan, apr, 96), term: '8 years' });
+  }
+  const lu = x.leaseUsed.slice().sort((a, b) => a.value - b.value)[0];
+  if (lu) rows.push({ id: 'ur', way: 'Lease the cheapest used', now: lu.value * rate * depM, later: 'a deposit, when offers are decided', month: lu.value * rate, term: '5 years' });
+  const verdict = (r) => (r.now <= 0 ? ['ok', 'nothing up front'] : cash >= r.now ? ['ok', 'yes, from cash'] : cash + credit >= r.now ? ['warn', 'yes, with your credit line'] : ['bad', `no: ${money(r.now - cash - credit)} short`]);
+  return html`<${Panel} class="c7" flush=${true} title="Can you afford one?" sub=${`You have ${money(cash)} in cash and ${money(credit)} of unused credit line${net != null ? ` · last month you made ${money(net)}` : ''}`}
+    tip=${tip('Can you afford one?', 'What each way of getting one aircraft takes up front and adds to your monthly bills, against the cash and credit line you have today.', ['Loan interest for you today, about', `${pct(apr, 1)} a year`], { note: 'Monthly figures are estimates at today’s rates. Fuel, crew and maintenance come on top once it flies.' })}>
+    <${DataTable} rows=${rows} sortable=${false} empty="There is no way to get one this month."
+      columns=${[
+        { key: 'way', label: 'How', render: (r) => html`<b>${r.way}</b>` },
+        { key: 'now', label: 'Cash up front', align: 'right', render: (r) => html`${money(r.now)}<div class="muted xs">${r.later}</div>` },
+        { key: 'month', label: 'Then each month', align: 'right', render: (r) => (r.month ? html`${money(r.month)}<div class="muted xs">for ${r.term}</div>` : html`<span class="muted">nothing</span>`) },
+        { key: 'ok', label: 'Can you today?', render: (r) => { const [k, t] = verdict(r); return html`<${Badge} kind=${k}>${t}<//>`; } },
+      ]} />
+    <div class="nsf-note" style="border-bottom:0;border-top:1px solid var(--border)">An offer on a used aircraft that you cannot pay for on the decision date is dropped. If cash is short when a new aircraft arrives, a loan covers up to 80% of its price automatically.</div>
+  <//>`;
+}
+
+/** the cabin a new arrival of this type gets, and (before you have any) a free choice of ready-made layouts */
+function CabinPick({ store, model, mine, onText }) {
+  const st = store.game, me = store.me, g = st.game, P = store.staticData?.params || {}, m = aircraft(model);
+  const info = useLoad(() => api.gget('cabins', { model }), `${model}|${g.t}|${JSON.stringify(me.cfg?.[model] ?? null)}`);
+  const d = info.data && info.data.model === model ? info.data : null;
+  const text = d?.current ? `${cabinWords(d.current)} (${num(cabinSeats(d.current))} seats)` : null;
+  useEffect(() => { onText?.(text); }, [text]);
+  const refit = (m?.price || 0) * 1e6 * (st.world?.cpi || 1) * (P.reconfigPct || 0);
+  return html`<${Panel} class="c5" title="Cabin it arrives with" sub="Your standard layout for this type" tip=${gloss('cabin')}>
+    ${!d ? html`<div class="muted small">${info.error || 'Loading…'}</div>` : html`
+      <div><b>${cabinWords(d.current)}</b> <span class="muted">· ${num(cabinSeats(d.current))} seats</span></div>
+      ${mine > 0 ? html`<p class="muted xs mt-2">You already fly this type, so new ones arrive in the same layout as the rest. Changing it refits the ones you have, about ${money(refit)} each.</p>
+          <div class="row mt-2"><${Btn} small=${true} onClick=${() => go('fleet', 'cabins', model)}>Open Cabins<//></div>`
+        : html`<p class="muted xs mt-2 mb-2">Pick one now, free. Once you have one, changing seats is a refit: about ${money(refit)} an aircraft.</p>
+          <div class="nsf-presets">${d.presets.map((p) => html`<button type="button" key=${p.id} class=${cx('card', sameCabin(p.cfg, d.current) && 'selected')} onClick=${() => store.act({ type: 'cfg', model, cfg: p.id })}>
+            <span class="strong small">${p.label}</span><span class="muted xs">${cabinWords(p.cfg)}</span><span class="muted xs">${num(p.seats)} seats</span></button>`)}</div>
+          <div class="muted xs mt-2">More first and business seats earn more per seat on long, business-heavy routes; all-economy carries the most people. Fine-tune seat by seat on the Cabins tab once you have one.</div>`}`}
+  <//>`;
+}
+
 // =====================================================================================================
 // One type: what it is, how it fits you, and the three ways to get it
 // =====================================================================================================
@@ -118,6 +181,7 @@ function TypePage({ store, kit, model, stage, route }) {
   const [offer, setOffer] = useState(null);   // { id, mode }
   const [order, setOrder] = useState(null);   // { item, fin }
   const [so, setSo] = useState(null);         // the standing-order form, when open
+  const [cabin, setCabin] = useState(null);   // the cabin a new arrival gets, in words (from CabinPick)
   const listRef = useRef(null);
   const back = html`<a class="linkcode small" href=${href('fleet', 'market')}>← All aircraft</a>`;
   if (!m) return html`<div>${back}<${Panel} class="mt-2"><${EmptyState} title="Unknown aircraft type" /><//></div>`;
@@ -186,6 +250,11 @@ function TypePage({ store, kit, model, stage, route }) {
       <//>
     </div>
 
+    <div class="grid mb-3">
+      <${Afford} store=${store} kit=${kit} x=${x} rate=${rate} />
+      <${CabinPick} store=${store} model=${model} mine=${x.mine} onText=${setCabin} />
+    </div>
+
     <div ref=${listRef}><${Panel} flush=${true} title=${`Used ${shortModel(model)} for sale`} sub="The best offer at or above the asking price wins on the decision date; nothing is paid before then">
       <${DataTable} rows=${x.used} defaultSort=${{ key: 'ask', dir: 'asc' }} rowClass=${(L) => (L.myOffer ? 'selected' : '')}
         empty="None listed this month."
@@ -203,8 +272,8 @@ function TypePage({ store, kit, model, stage, route }) {
             : html`<${Btn} small=${true} kind="primary" tipPos="left" tip=${tip('Make a sealed offer', 'Buy it with cash or a loan. Nothing is paid until it is decided.', ['Asking price', money(L.ask)])} onClick=${() => setOffer({ id: L.id, mode: 'cash' })}>Buy<//>${L.leasable ? html`<${Btn} small=${true} tipPos="left" tip=${tip('Ask to lease it', ['Rent, about', `${money(L.value * rate)} a month`], { note: 'A buyer at the asking price beats a lease request.' })} onClick=${() => setOffer({ id: L.id, mode: 'lease' })}>Lease<//>` : ''}`}</div>` },
         ]} />
     <//></div>
-    ${live && html`<${kit.OfferDialog} key=${live.id + (offer.mode || '')} store=${store} L=${live} mode0=${offer.mode} onClose=${() => setOffer(null)} />`}
-    ${order && html`<${kit.OrderDialog} store=${store} item=${order.item} fin0=${order.fin} onClose=${(ok) => { setOrder(null); if (ok) go('fleet', 'market', 'orders'); }} />`}
+    ${live && html`<${kit.OfferDialog} key=${live.id + (offer.mode || '')} store=${store} L=${live} mode0=${offer.mode} cabin=${cabin} onClose=${() => setOffer(null)} />`}
+    ${order && html`<${kit.OrderDialog} store=${store} item=${order.item} fin0=${order.fin} cabin=${cabin} onClose=${(ok) => { setOrder(null); if (ok) go('fleet', 'market', 'orders'); }} />`}
   </div>`;
 }
 

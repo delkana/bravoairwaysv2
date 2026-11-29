@@ -486,7 +486,7 @@ function costOf(m, stage, util, fuelPrice, rate, basis, cpi) {
 // =====================================================================================================
 // Market: dialogs
 // =====================================================================================================
-function OfferDialog({ store, L, onClose, mode0 }) {
+function OfferDialog({ store, L, onClose, mode0, cabin }) {
   const st = store.game, g = st.game, mk = st.market, m = aircraft(L.model), P = store.staticData?.params || {}, me = store.me;
   const mine = L.myOffer;
   const [mode, setMode] = useState(mine ? (mine.mode === 'lease' ? 'lease' : mine.finance === 'loan' ? 'loan' : 'cash') : mode0 === 'lease' && L.leasable ? 'lease' : 'cash');
@@ -513,10 +513,17 @@ function OfferDialog({ store, L, onClose, mode0 }) {
       : html`<div class="mt-3"><${Select} label="Lease term" value=${term} onChange=${setTerm} options=${[36, 48, 60, 72, 84, 96, 120].map((n) => ({ value: n, label: `${n} months (${n / 12} years)` }))}
           tip=${tip('Lease term', 'The rent is fixed for the whole term. Short leases cost more a month, long ones less; handing the aircraft back early costs up to ' + plural('month', P.leaseEarlyMonths ?? 6) + ' of rent.', ['3 years or less', `${money(L.value * (mk.leaseRate || 0) * 1.1)} a month`], ['4 to 7 years', `${money(L.value * (mk.leaseRate || 0))} a month`], ['8 years or more', `${money(L.value * (mk.leaseRate || 0) * 0.92)} a month`])} />
         <div class="banner mt-2"><span class="ico">i</span><div>Estimated rent <b>${money(rent)} a month</b> (${pct((mk.leaseRate || 0) * leaseAdj(term), 2)} of the appraised value a month), fixed for the term, plus a refundable deposit of about ${money(rent * depositMonths(P))} (${plural('month', depositMonths(P))} of rent). If several airlines ask to lease it, the lessor picks one at random; a buyer at the asking price beats any lease request.${mk.lessorCap < 99 ? ` Lessors place at most ${mk.lessorCap} aircraft a year with one airline in ${g.year}.` : ''}</div></div></div>`}
+    ${(() => { const cash = me?.cash || 0, credit = Math.max(0, (me?.revolver?.limit || 0) - (me?.revolver?.drawn || 0));
+      const need = mode === 'lease' ? rent * depositMonths(P) : mode === 'loan' ? Math.max(0, amount - loan) : amount, k = cash >= need ? 'good' : cash + credit >= need ? 'warn' : 'bad';
+      return html`<div class=${cx('banner mt-3', k)}><span class="ico">${k === 'good' ? '✓' : '!'}</span><div><b>${k === 'good' ? 'You can pay for this from cash.' : k === 'warn' ? 'You can pay for this, but it uses your credit line.' : `You cannot pay for this today: you are ${money(need - cash - credit)} short.`}</b>
+          ${' '}It takes ${money(need)}${mode === 'lease' ? ' as a deposit' : mode === 'loan' ? ' in cash beside the loan' : ''} when offers are decided. You have ${money(cash)} in cash and ${money(credit)} of unused credit line.${k === 'bad' ? ' An offer you cannot pay for on that day is dropped.' : ''}</div></div>
+        <ul class="shop-facts"><li class="good">If you win, it joins your fleet idle. Give it flights on the Network screen.</li>
+          ${cabin ? html`<li class="good">It arrives with your cabin for this type: ${cabin}.</li>` : ''}
+          ${L.checkT - g.t <= 12 ? html`<li class="warn">Its heavy check is due in ${plural('month', Math.max(0, L.checkT - g.t))}: about ${money(checkCost)} and a month out of service.</li>` : ''}</ul>`; })()}
   <//>`;
 }
 
-function OrderDialog({ store, item, onClose, fin0 }) {
+function OrderDialog({ store, item, onClose, fin0, cabin }) {
   const st = store.game, g = st.game, mk = st.market, m = aircraft(item.id), P = store.staticData?.params || {};
   const [qty, setQty] = useState(1);
   const leaseOk = g.year >= 1988 && !item.launch;
@@ -545,6 +552,13 @@ function OrderDialog({ store, item, onClose, fin0 }) {
     <div class="banner mt-3"><span class="ico">i</span><div>${fin === 'lease'
       ? html`A lessor takes aircraft from its own order book: no deposit and no purchase, delivery in 7–9 months, then an 8-year lease at roughly <b>${money(item.price * (mk.leaseRate || 0))} a month</b> each at today's rates (set at delivery).`
       : html`About <b>${money(item.price * qty)}</b> before volume discounts (orders of 5 or more are cheaper; the confirmation states the final price). A deposit is taken now and the balance is due at each delivery${fin === 'loan' ? ', financed by a secured loan' : ' — in cash, or by a loan if the cash is not there'}. Cancelling later forfeits the deposit.`}</div></div>
+    ${(() => { const me = store.me, cash = me?.cash || 0, credit = Math.max(0, (me?.revolver?.limit || 0) - (me?.revolver?.drawn || 0));
+      const need = fin === 'lease' ? 0 : each * depPct * qty, k = cash >= need ? 'good' : cash + credit >= need ? 'warn' : 'bad', bal = each * (1 - depPct);
+      return html`${fin !== 'lease' ? html`<div class=${cx('banner mt-3', k)}><span class="ico">${k === 'good' ? '✓' : '!'}</span><div><b>${k === 'good' ? 'You can pay the deposit from cash.' : k === 'warn' ? 'You can pay the deposit, but it uses your credit line.' : `You cannot pay the deposit: you are ${money(need - cash - credit)} short, and the order would be refused.`}</b>
+          ${' '}The deposit is ${money(need)} now. You have ${money(cash)} in cash and ${money(credit)} of unused credit line.</div></div>` : ''}
+        <ul class="shop-facts">${fin !== 'lease' ? html`<li class=${fin === 'loan' ? 'good' : 'warn'}>${fin === 'loan' ? `When each arrives, a loan pays most of the ${money(bal)} balance; you add about ${money(Math.max(0, bal - each * 0.8))} in cash.` : `When each arrives, ${money(bal)} is due in cash. If you do not have it then, a loan covers up to 80% of the price.`}</li>` : html`<li class="good">Nothing to pay now. A deposit of ${plural('month', depositMonths(P))} of rent is taken when each arrives.</li>`}
+          <li class="good">They arrive idle. Give them flights on the Network screen.</li>
+          ${cabin ? html`<li class="good">They arrive with your cabin for this type: ${cabin}.</li>` : ''}</ul>`; })()}
   <//>`;
 }
 
