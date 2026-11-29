@@ -645,3 +645,29 @@ a.airline-tag.linkcode:hover .ellipsis { text-decoration: underline; }
 .fl-find { gap: var(--sp-2) var(--sp-3); }
 .fl-find .select, .fl-find .input { width: auto; flex: 0 0 auto; min-width: 0; }
 .fl-find .input { width: 170px; }
+
+/* ---- Fleet › Market: the aircraft shop (_shop.js) ---- */
+.shop-filter { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: flex-end; }
+.shop-filter .field { flex: 0 1 auto; min-width: 0; }
+.shop-filter .select, .shop-filter .input { width: auto; max-width: 100%; }
+.shop-filter .toggle { padding-bottom: 4px; }
+.shop-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+.shop-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); color: inherit; text-decoration: none; min-width: 0; }
+.shop-card:hover, .shop-card:focus-visible { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2) inset; }
+.shop-top { display: flex; gap: var(--sp-3); align-items: center; min-width: 0; }
+.shop-top .grow { min-width: 0; }
+.shop-badges { display: flex; flex-wrap: wrap; gap: 4px; min-height: 22px; }
+.shop-ways { margin-top: auto; padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+.shop-ways dd { white-space: nowrap; }
+.shop-head { display: flex; gap: var(--sp-4); align-items: flex-start; flex-wrap: wrap; }
+.shop-head .grow { min-width: 240px; flex: 1 1 320px; }
+.shop-title { font-size: var(--fs-xl); margin: 0 0 2px; }
+.shop-facts { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; gap: 3px; font-size: var(--fs-sm); }
+.shop-facts li { padding-left: 20px; position: relative; }
+.shop-facts li::before { position: absolute; left: 0; font-weight: 700; }
+.shop-facts li.good::before { content: '✓'; color: var(--good-text); }
+.shop-facts li.warn::before { content: '!'; color: var(--warn); left: 4px; }
+.shop-strip { color: inherit; text-decoration: none; align-items: center; }
+.shop-so { padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.shop .row.wrap { flex-wrap: wrap; gap: var(--sp-2); }
+@media (max-width: 900px) { .shop .grid > .c4 { grid-column: span 12; } }

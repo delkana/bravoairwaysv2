@@ -658,3 +658,20 @@ Not done from review #8: the 2005 local start; July above June.
 Crew rostering, freighters, catering/handling contracts, individual hiring, AI airlines, mergers,
 dividends and buybacks, CRS ownership, marketing sliders, A/B/C checks, airport ownership,
 seasonal schedule variants (one timetable; the pricing deputy handles the seasons).
+
+### 15.8 Fleet › Market: the aircraft shop
+
+The market is organised by aircraft type, not by how an aircraft is acquired (`client/js/screens/_shop.js`).
+
+- **Get aircraft**: one card per type on offer, showing the three ways to get one side by side (new price and first
+  delivery, used count and cheapest ask, lease rent). Filters work by job: one of your routes (range check, and costs are
+  worked out for that distance), size band, how to get it, "only types I know" (yours and their sisters), and a search box.
+- **Type page**: plain-language fit notes (new family or sister, how many of your routes it has the range for, noise class,
+  cockpit crew, resale), then Order new / Buy used / Lease panels, the used listings of that type, and a standing bid
+  ("Bid for me when one is listed") created in place.
+- **Sell or hand back**: your aircraft with the cash each would bring today (dealer price, or deposit less early-return
+  charge), idle first; tick and sell to a dealer, list at a price, or return to the lessor.
+- **My deals**: your offers, standing bids, listings and aircraft on order in one place.
+- The earlier three-table market and the comparison charts remain under **Classic market and charts**
+  (`fleet/market/classic/...`). Fuel burn per hour, fuel per seat-hour and market appeal are shown there only; the shop
+  folds them into one cost per seat-mile and a resale phrase.

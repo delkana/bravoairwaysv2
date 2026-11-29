@@ -1,5 +1,5 @@
 // Fleet: the aircraft you have, their cabins, the used and new aircraft markets, and the order book.
-// Deep links: go('fleet') · go('fleet', planeId) · go('fleet', 'cabins', model?, planeId?) · go('fleet', 'market', 'used' | 'new' | 'standing') · go('fleet', 'orders')
+// Deep links: go('fleet') · go('fleet', planeId) · go('fleet', 'cabins', model?, planeId?) · go('fleet', 'market', …) (see _shop.js) · go('fleet', 'orders')
 import { html, useState, useEffect, useMemo, useRef, useCallback } from '/vendor/preact.mjs';
 import { api, go, href, local, airport, money, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, aircraft, plural, sum, clamp, apCode, chainCode, pairCode, yearOf, tOf } from '../lib.js';
 import { cx, Panel, Btn, Tabs, PillTabs, Badge, Code, DataTable, AirlineTag, KpiTile, MenuBtn, Modal, NumberField, Select, Toggle, AircraftPicker, EmptyState, Spinner, TextField, StackedBars, BarChart, LineChart, Legend, useSize, confirmDialog, tip, showTip, hideTip, seriesColor } from '../ui.js';
@@ -7,6 +7,7 @@ import { gloss, Term } from '../glossary.js';
 import { PlaneIcon, planeTip } from '../gfx.js';
 import { NM_PER_MI, absLegs, flightsPerDay, shortModel, pairKey, DayBar, useLoad, useCss } from './_nsf.js';
 import { RenewControl } from './_renew.js';
+import { ShopTab } from './_shop.js';
 
 const TABS = ['aircraft', 'profile', 'cabins', 'market', 'orders', 'all'];
 const KG_PER_GAL = 3.04;          // jet fuel, kg per US gallon
@@ -596,10 +597,10 @@ function Compare({ store, picked, setPicked, candidates }) {
 // =====================================================================================================
 // Market: dialogs
 // =====================================================================================================
-function OfferDialog({ store, L, onClose }) {
+function OfferDialog({ store, L, onClose, mode0 }) {
   const st = store.game, g = st.game, mk = st.market, m = aircraft(L.model), P = store.staticData?.params || {}, me = store.me;
   const mine = L.myOffer;
-  const [mode, setMode] = useState(mine ? (mine.mode === 'lease' ? 'lease' : mine.finance === 'loan' ? 'loan' : 'cash') : 'cash');
+  const [mode, setMode] = useState(mine ? (mine.mode === 'lease' ? 'lease' : mine.finance === 'loan' ? 'loan' : 'cash') : mode0 === 'lease' && L.leasable ? 'lease' : 'cash');
   const [amount, setAmount] = useState(mine?.mode === 'buy' ? Math.max(mine.amount, L.ask) : L.ask);
   const [term, setTerm] = useState(mine?.term || 60);
   const rent = L.value * (mk.leaseRate || 0) * leaseAdj(term);
@@ -626,11 +627,11 @@ function OfferDialog({ store, L, onClose }) {
   <//>`;
 }
 
-function OrderDialog({ store, item, onClose }) {
+function OrderDialog({ store, item, onClose, fin0 }) {
   const st = store.game, g = st.game, mk = st.market, m = aircraft(item.id), P = store.staticData?.params || {};
   const [qty, setQty] = useState(1);
-  const [fin, setFin] = useState('cash');
   const leaseOk = g.year >= 1988 && !item.launch;
+  const [fin, setFin] = useState(fin0 === 'lease' && leaseOk ? 'lease' : 'cash');
   const depPct = P.depositPct ?? 0.15, vol = (P.volumeDisc || []).slice().sort((a, b) => a[0] - b[0]), disc = vol.filter(([n]) => qty >= n).pop()?.[1] || 0, nextTier = vol.find(([n]) => qty < n);
   const each = item.price * (1 - disc); // the server's volume discount on top of today's price (the confirmation states the final figure)
   const send = async () => { const r = await store.act({ type: 'order', model: item.id, qty, finance: fin }); if (r.ok) onClose(true); };
@@ -661,7 +662,8 @@ function OrderDialog({ store, item, onClose }) {
 // =====================================================================================================
 // Market
 // =====================================================================================================
-function MarketTab({ store, sub }) {
+/** The earlier market (three tables and the comparison charts), kept as Market › Classic. The market itself is _shop.js. */
+function ClassicMarket({ store, sub }) {
   const st = store.game, me = store.me, g = st.game, mk = st.market || { used: [], catalogue: [] }, cpi = st.world?.cpi || 1, P = store.staticData?.params || {};
   const view = ['used', 'new', 'standing'].includes(sub) ? sub : 'used';
   const [offer, setOffer] = useState(null);
@@ -686,7 +688,7 @@ function MarketTab({ store, sub }) {
   const addStanding = async () => { const r = await store.act({ type: 'standingAdd', model: so.model, maxAge: so.maxAge, maxPrice: Math.round(so.maxPrice * 1e6), qty: so.qty, mode: so.how === 'lease' ? 'lease' : 'buy', finance: so.how === 'loan' ? 'loan' : 'cash' }); if (r.ok) setSo({ ...so, model: null }); };
   const standing = me.standing || [];
   return html`<div>
-    <div class="row mb-3"><${PillTabs} small=${true} value=${view} onChange=${(v) => go('fleet', 'market', v)} tabs=${[{ id: 'used', label: 'Used aircraft', badge: used.length, tip: 'Aircraft listed by dealers, failed airlines and other players: sealed offers, to buy or (some) to lease' }, { id: 'new', label: 'New aircraft', badge: (mk.catalogue || []).length, tip: gloss('order') }, { id: 'standing', label: 'Standing buy orders', badge: standing.length, tip: 'Automatic offers at the asking price on used listings that match a type, age and price you set' }]} />
+    <div class="row mb-3"><${PillTabs} small=${true} value=${view} onChange=${(v) => go('fleet', 'market', 'classic', v)} tabs=${[{ id: 'used', label: 'Used aircraft', badge: used.length, tip: 'Aircraft listed by dealers, failed airlines and other players: sealed offers, to buy or (some) to lease' }, { id: 'new', label: 'New aircraft', badge: (mk.catalogue || []).length, tip: gloss('order') }, { id: 'standing', label: 'Standing buy orders', badge: standing.length, tip: 'Automatic offers at the asking price on used listings that match a type, age and price you set' }]} />
       <span class="spacer"></span><span class="muted small term" tabindex="0" data-tip=${gloss('lease')} data-tip-pos="left">Lease factor today ${pct(mk.leaseRate || 0, 2)} of value a month${mk.lessorCap < 99 ? ` · lessors place up to ${mk.lessorCap} aircraft a year with you` : ''}</span></div>
 
     ${view === 'used' && html`<div>
@@ -951,6 +953,7 @@ function ProfileTab({ store }) {
 // =====================================================================================================
 // the screen
 // =====================================================================================================
+const SHOP_KIT = { OfferDialog, OrderDialog, ListDialog, Classic: ClassicMarket, costOf, dealerPct, earlyPenalty, depositMonths };
 export default function Fleet({ store, args }) {
   const st = store.game, me = store.me;
   const cssOk = useCss();
@@ -971,7 +974,7 @@ export default function Fleet({ store, args }) {
     ${tab === 'aircraft' && html`<${AircraftTab} store=${store} planeId=${planeId} />`}
     ${tab === 'profile' && html`<${ProfileTab} store=${store} />`}
     ${tab === 'cabins' && html`<${CabinsTab} store=${store} model=${args[1]} planeId=${args[2]} />`}
-    ${tab === 'market' && html`<${MarketTab} store=${store} sub=${args[1]} />`}
+    ${tab === 'market' && html`<${ShopTab} store=${store} args=${args.slice(1)} kit=${SHOP_KIT} />`}
     ${tab === 'orders' && html`<${OrdersTab} store=${store} />`}
     ${tab === 'all' && html`<${AllFleetsTab} store=${store} sel=${args[1]} />`}
   </div>`;
@@ -1064,7 +1067,7 @@ function AllFleetsTab({ store, sel }) {
       ${by === 'types' ? html`<${DataTable} rows=${types} columns=${typeCols} defaultSort=${{ key: 'n', dir: 'desc' }} onRowClick=${(r) => pick(r.id)} activeKey=${sel} />`
         : html`<${DataTable} rows=${fleetRows} columns=${airCols} defaultSort=${{ key: 'n', dir: 'desc' }} />`}
     <//>
-    ${cur && by === 'types' && html`<${Panel} title=${cur.m.name} sub=${`${cur.m.maker} · ${cur.m.cat === 'WB' ? 'widebody' : 'narrowbody'} · ${prod(cur.m)}`} actions=${html`<${Btn} small=${true} kind="ghost" tip=${tip(`Used ${shortModel(cur.id)}s`, 'The used-aircraft market: listings from lessors, dealers and other airlines.')} onClick=${() => go('fleet', 'market', 'used')}>Used market<//>${year >= cur.m.from - 3 && year <= cur.m.to && html`<${Btn} small=${true} kind="ghost" tip=${tip(`Order new ${shortModel(cur.id)}s`, 'The manufacturers’ catalogue: prices, delivery dates and launch-customer discounts.')} onClick=${() => go('fleet', 'market', 'new')}>Order new<//>`}<${Btn} small=${true} kind="ghost" tip=${tip(`${shortModel(cur.id)} cabins`, 'Seat layouts for this type: what fits, and what the other airlines fly.')} onClick=${() => go('fleet', 'cabins', cur.id)}>Cabins<//><${Btn} small=${true} kind="ghost" onClick=${() => pick(cur.id)}>Close<//>`}>
+    ${cur && by === 'types' && html`<${Panel} title=${cur.m.name} sub=${`${cur.m.maker} · ${cur.m.cat === 'WB' ? 'widebody' : 'narrowbody'} · ${prod(cur.m)}`} actions=${html`<${Btn} small=${true} kind="ghost" tip=${tip(`Get a ${shortModel(cur.id)}`, 'This type in the market: new, used and lease, side by side.')} onClick=${() => go('fleet', 'market', 'type', cur.id)}>In the market<//><${Btn} small=${true} kind="ghost" tip=${tip(`${shortModel(cur.id)} cabins`, 'Seat layouts for this type: what fits, and what the other airlines fly.')} onClick=${() => go('fleet', 'cabins', cur.id)}>Cabins<//><${Btn} small=${true} kind="ghost" onClick=${() => pick(cur.id)}>Close<//>`}>
       <div class="row nowrap" style="align-items:flex-start;gap:16px;flex-wrap:wrap">
         <${PlaneIcon} model=${cur.id} width=${120} />
         <dl class="dl" style="min-width:220px">
