@@ -204,7 +204,7 @@ function TypePage({ store, kit, model, stage, route }) {
         ]} />
     <//></div>
     ${live && html`<${kit.OfferDialog} key=${live.id + (offer.mode || '')} store=${store} L=${live} mode0=${offer.mode} onClose=${() => setOffer(null)} />`}
-    ${order && html`<${kit.OrderDialog} store=${store} item=${order.item} fin0=${order.fin} onClose=${(ok) => { setOrder(null); if (ok) go('fleet', 'orders'); }} />`}
+    ${order && html`<${kit.OrderDialog} store=${store} item=${order.item} fin0=${order.fin} onClose=${(ok) => { setOrder(null); if (ok) go('fleet', 'market', 'orders'); }} />`}
   </div>`;
 }
 
@@ -281,7 +281,7 @@ function Deals({ store, kit }) {
   const decidedT = (L) => (L.firmT > g.t ? L.firmT : g.t);
   const live = offer && offers.find((L) => L.id === offer);
   const typeCell = (model) => html`<a class="plane-cell linkcode" href=${href('fleet', 'market', 'type', model)}><${PlaneIcon} model=${model} width=${40} /><span>${aircraft(model)?.name || model}</span></a>`;
-  if (!offers.length && !mine.length && !standing.length && !orders.length) return html`<${Panel}><${EmptyState} glyph="✈" title="Nothing in play" text="Offers you make, aircraft you list, standing bids and aircraft on order all show up here." action=${html`<${Btn} kind="primary" onClick=${() => go('fleet', 'market')}>Browse aircraft<//>`} /><//>`;
+  if (!offers.length && !mine.length && !standing.length) return html`<${Panel}><${EmptyState} glyph="✈" title="Nothing in play" text="Offers you make, aircraft you list and standing bids show up here. Aircraft you have ordered are under On order." action=${html`<${Btn} kind="primary" onClick=${() => go('fleet', 'market')}>Browse aircraft<//>`} /><//>`;
   return html`<div>
     <${Panel} flush=${true} class="mb-3" title="Your offers" sub="Sealed offers waiting to be decided: nothing is paid until then">
       <${DataTable} rows=${offers} empty="No offers out."
@@ -307,14 +307,6 @@ function Deals({ store, kit }) {
         ]} />
     <//>
     <${Listings} store=${store} mine=${mine} />
-    <${Panel} flush=${true} title="Arriving" sub="New aircraft on order" actions=${html`<${Btn} small=${true} kind="ghost" onClick=${() => go('fleet', 'orders')}>Order book →<//>`}>
-      <${DataTable} rows=${orders.slice(0, 12).map((o, i) => ({ ...o, id: o.id || i }))} sortable=${false} empty="Nothing on order."
-        columns=${[
-          { key: 'model', label: 'Type', render: (o) => typeCell(o.model) },
-          { key: 't', label: 'Arrives', render: (o) => deadlineLabel(o.t, st) },
-          { key: 'due', label: 'Due on delivery', align: 'right', render: (o) => (o.finance === 'lease' ? html`<span class="muted">leased</span>` : money((o.price || 0) - (o.deposit || 0))) },
-        ]} footer=${orders.length > 12 ? html`<div class="muted small pad">and ${num(orders.length - 12)} more in the order book</div>` : undefined} />
-    <//>
     ${live && html`<${kit.OfferDialog} key=${live.id} store=${store} L=${live} onClose=${() => setOffer(null)} />`}
   </div>`;
 }
@@ -325,7 +317,7 @@ function Deals({ store, kit }) {
 export function ShopTab({ store, args = [], kit }) {
   const st = store.game, me = store.me, mk = st.market || {};
   const a0 = args[0];
-  const view = a0 === 'type' ? 'type' : a0 === 'sell' ? 'sell' : a0 === 'deals' || a0 === 'standing' ? 'deals' : 'buy';
+  const view = a0 === 'type' ? 'type' : a0 === 'sell' ? 'sell' : a0 === 'deals' || a0 === 'standing' ? 'deals' : a0 === 'orders' ? 'orders' : 'buy';
   const [f, setF] = useState({ route: null, seats: 'any', how: a0 === 'used' ? 'now' : a0 === 'new' ? 'new' : 'any', sort: 'seats', known: false, q: '' });
   const route = (me.routes || []).find((r) => r.id === f.route) || null;
   // costs are worked out for the chosen route, else for your typical one
@@ -340,7 +332,8 @@ export function ShopTab({ store, args = [], kit }) {
       <${PillTabs} small=${true} value=${view === 'type' ? 'buy' : view} onChange=${(v) => go('fleet', 'market', v === 'buy' ? null : v)} tabs=${[
         { id: 'buy', label: 'Get aircraft', tip: 'Every type on offer, with each way to get one: order new, buy used or lease' },
         { id: 'sell', label: 'Sell or hand back', badge: nIdle || undefined, badgeKind: 'warn', tip: nIdle ? `Sell owned aircraft or return leased ones · ${plural('idle aircraft', nIdle, 'idle aircraft')}` : 'Sell owned aircraft or return leased ones' },
-        { id: 'deals', label: 'My deals', badge: deals || undefined, badgeKind: nOffers ? 'accent' : 'info', tip: 'Your offers, standing bids, aircraft for sale and aircraft on order' },
+        { id: 'orders', label: 'On order', badge: nOrders || undefined, badgeKind: 'info', tip: 'New aircraft you have ordered: when they arrive and what is still to pay' },
+        { id: 'deals', label: 'My deals', badge: deals || undefined, badgeKind: nOffers ? 'accent' : 'info', tip: 'Your offers, standing bids and aircraft for sale' },
       ]} />
     </div>
     ${view === 'buy' && strip.length > 0 && html`<a class="banner info mb-3 shop-strip" href=${href('fleet', 'market', 'deals')}><span class="ico">i</span><div class="grow">In play: ${strip.join(' · ')}</div><span class="small">My deals →</span></a>`}
@@ -348,5 +341,6 @@ export function ShopTab({ store, args = [], kit }) {
     ${view === 'type' && html`<${TypePage} key=${args[1]} store=${store} kit=${kit} model=${args[1]} stage=${stage} route=${route} />`}
     ${view === 'sell' && html`<${SellView} store=${store} kit=${kit} />`}
     ${view === 'deals' && html`<${Deals} store=${store} kit=${kit} />`}
+    ${view === 'orders' && html`<${kit.Orders} store=${store} />`}
   </div>`;
 }

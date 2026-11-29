@@ -674,3 +674,17 @@ The market is organised by aircraft type, not by how an aircraft is acquired (`c
 - **My deals**: your offers, standing bids, listings and aircraft on order in one place.
 - The earlier three-table market and its comparison charts are retired. Fuel burn per hour, fuel per seat-hour and
   market appeal are folded into one cost per seat-mile and a resale phrase.
+
+### 15.9 Fleet: the other tabs
+
+Tabs are **My fleet · Plan ahead · Cabins · Market · Rivals' fleets**.
+
+- **My fleet** opens with *Needs you*: plain sentences with a button each (aircraft that cannot fly, no spare, idle beyond
+  spares, hush kits, leases ending, checks due). *Types and spares* keeps only aircraft, flying, idle, spares to keep and
+  average age; the rest is in the aircraft list under "More columns".
+- **Plan ahead** replaces Profile. It lists what is already fixed as dated events with a cost: heavy checks, leases
+  ending, flagged disposals, deliveries and the noise deadline, with a year-by-year table and the cash needed in the next
+  twelve months. The age chart stays. The average-age forecast chart and the cost-per-seat-mile scatter are gone.
+- **Cabins** leads with ready-made layouts; the seat editor speaks in share of floor and economy seats displaced, not units.
+- **Orders** is now Market › On order (`fleet/orders` still lands there).
+- **Rivals' fleets** (was All airlines) opens by airline and drops share, seats, hours a day, leased and widebody columns.

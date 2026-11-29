@@ -9,7 +9,7 @@ import { NM_PER_MI, absLegs, flightsPerDay, shortModel, pairKey, DayBar, useLoad
 import { RenewControl } from './_renew.js';
 import { ShopTab } from './_shop.js';
 
-const TABS = ['aircraft', 'profile', 'cabins', 'market', 'orders', 'all'];
+const TABS = ['aircraft', 'profile', 'cabins', 'market', 'all'];
 const KG_PER_GAL = 3.04;          // jet fuel, kg per US gallon
 const PILOT_HOUR_2020 = 400;      // assumption for the comparison chart: cost of one pilot per block hour, 2020 dollars
 const newPrice = (m, cpi) => (m?.price || 0) * 1e6 * cpi;
@@ -296,27 +296,41 @@ function AircraftTab({ store, planeId }) {
   const cols = (more ? ['reg', 'model', 'age', 'status', 'base', 'blockDay', 'fpd', 'own', 'value', 'checkT', 'seats', 'flags'] : ['reg', 'model', 'age', 'status', 'base', 'blockDay']).filter((k) => !(grouped && k === 'model')).map((k) => colByKey[k]);
   const groupHead = (model, rows) => { const e = byModel.find((x) => x.model === model), m = aircraft(model);
     return html`<span class="fl-group"><${PlaneIcon} model=${model} width=${44} /><b>${m?.name || model}</b><span class="muted">${plural('aircraft', rows.length, 'aircraft')}${e && rows.length !== e.n ? ` of ${num(e.n)}` : ''} · average age ${num(sum(rows, (p) => p.age) / rows.length, 1)} · ${num(rows.filter((p) => p.chain?.length && !p.problem).length)} flying · ${num(rows.filter(isIdle).length)} idle</span>${e?.noSpare ? html`<${Badge} kind="warn">no spare<//>` : ''}</span>`; };
+  // what needs the player, in plain words, each with its way out
+  const attnN = (id) => ATTN.find((a) => a.id === id)?.n || 0;
+  const showOnly = (id) => { setFilt(id); setTimeout(() => document.querySelector('.fl-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
+  const surplus = byModel.reduce((n, e) => n + Math.max(0, e.idle - Math.max(e.target, 1)), 0);
+  const todo = [
+    attnN('problem') && { warn: true, text: html`<b>${plural('aircraft', attnN('problem'), 'aircraft')} cannot fly ${attnN('problem') === 1 ? 'its' : 'their'} timetable</b> and ${attnN('problem') === 1 ? 'earns' : 'earn'} nothing until it is fixed.`, act: html`<${Btn} small=${true} onClick=${() => showOnly('problem')}>Show ${attnN('problem') === 1 ? 'it' : 'them'}<//>` },
+    noSpare.length && { warn: true, text: html`<b>No spare for ${noSpare.map((e) => shortModel(e.model)).join(', ')}.</b> If one goes into a heavy check or is grounded, its flights are cancelled for that month.`,
+      act: noSpare.filter((e) => e.canFree).slice(0, 3).map((e) => html`<${Btn} key=${e.model} small=${true} tip="Takes the least-used one off its timetable and moves its flights to the others where they fit. Asks first." onClick=${() => freeSpare(e)}>Free up a ${shortModel(e.model)}<//>`) },
+    short.length && { warn: true, text: html`<b>Fewer spares than you asked for:</b> ${short.map((e) => `${shortModel(e.model)} (${e.idle} of ${e.target})`).join(', ')}.`, act: short.filter((e) => e.canFree).slice(0, 3).map((e) => html`<${Btn} key=${e.model} small=${true} onClick=${() => freeSpare(e)}>Free up a ${shortModel(e.model)}<//>`) },
+    surplus > 0 && { text: html`<b>${plural('idle aircraft', surplus, 'idle aircraft')} more than you need as spares.</b> They cost money every month and earn nothing.`, act: html`<${Btn} small=${true} onClick=${() => go('network')}>Give them flights<//><${Btn} small=${true} onClick=${() => go('fleet', 'market', 'sell')}>Sell or hand back<//>` },
+    attnN('stage2') && { text: html`<b>${plural('noisy aircraft', attnN('stage2'), 'noisy aircraft')} without a hush kit.</b> They are banned from the <${Term} id="stage3">noise deadline<//> unless fitted with one or replaced.`, act: html`<${Btn} small=${true} onClick=${() => showOnly('stage2')}>Show them<//>` },
+    attnN('lease') && { text: html`<b>${plural('lease', attnN('lease'))} ${attnN('lease') === 1 ? 'ends' : 'end'} within six months.</b> ${me.pol?.deputies?.leaseRenew ? 'Your deputy renews them unless you flag them to go back.' : 'The aircraft go back to the lessor and their flights stop.'}`, act: html`<${Btn} small=${true} onClick=${() => showOnly('lease')}>Show them<//>` },
+    attnN('check') && { text: html`<b>${plural('heavy check', attnN('check'))} within six months.</b> Each aircraft is out for a month; the cost is on the Plan ahead tab.`, act: html`<${Btn} small=${true} onClick=${() => showOnly('check')}>Show them<//><${Btn} small=${true} kind="ghost" onClick=${() => go('fleet', 'profile')}>Plan ahead<//>` },
+  ].filter(Boolean);
   if (!fleet.length) return html`<${Panel}><${EmptyState} glyph="✈" title="No aircraft" text="An airline with no aircraft flies nothing. Used aircraft arrive within a month or two; a new order takes a year or more." action=${html`<${Btn} kind="primary" onClick=${() => go('fleet', 'market')}>Aircraft market<//>`} /><//>`;
   return html`<div>
     ${sel && html`<${PlaneDetail} store=${store} p=${sel} />`}
-    ${(noSpare.length > 0 || short.length > 0) && html`<div class="banner warn mb-3"><span class="ico">!</span><div>
-      ${noSpare.length > 0 && html`<div><b>No spare for ${noSpare.map((e) => shortModel(e.model)).join(', ')}.</b> Every aircraft of ${noSpare.length === 1 ? 'this type and its sister types' : 'these types and their sister types'} is scheduled, so a heavy check or a grounding cancels that aircraft’s flights for the month.</div>`}
-      ${short.length > 0 && html`<div><b>Below your spare target:</b> ${short.map((e) => `${shortModel(e.model)} (${e.idle} of ${e.target})`).join(', ')}.</div>`}
-      <div class="small">Set how many to keep and use <b>Free up a spare</b> in the table below.</div></div></div>`}
+    <${Panel} class="mb-3" title="Needs you" sub=${todo.length ? plural('thing', todo.length) : 'nothing right now'}>
+      ${todo.length ? html`<ul class="fl-todo">${todo.map((x, i) => html`<li key=${i} class=${x.warn ? 'warn' : ''}><span class="grow">${x.text}</span><span class="row tight">${x.act}</span></li>`)}</ul>`
+        : html`<div class="muted small">Every aircraft is flying or held as a spare, and nothing is due in the next six months.</div>`}
+    <//>
     ${spareMsg && html`<div class=${cx('banner mb-3', spareMsg.kind)}><span class="ico">${spareMsg.kind === 'good' ? '✓' : '!'}</span><div class="grow"><b>${spareMsg.message}</b>
       ${spareMsg.warnings?.length > 0 && html`<ul>${spareMsg.warnings.slice(0, 8).map((x, i) => html`<li key=${i}>${x}</li>`)}</ul>`}</div>
       <button type="button" class="btn ghost sm icon" aria-label="Dismiss" onClick=${() => setSpareMsg(null)}>✕</button></div>`}
     <div class="grid">
-      <${Panel} class="c12" flush=${true} title="By type" sub=${`${plural('aircraft', fleet.length, 'aircraft')} · ${num(me.util, 1)} block hours a day on average`}
+      <${Panel} class="c12" flush=${true} title="Types and spares" sub=${`${plural('aircraft', fleet.length, 'aircraft')} · flying ${num(me.util, 1)} hours a day on average`}
         actions=${html`<${Btn} small=${true} kind="primary" disabled=${!fleet.some((p) => p.chain?.length)} tip=${fleet.some((p) => p.chain?.length) ? tip('Replace aircraft on timetables', 'Hands the timetables of a whole type, or of the aircraft you ticked, to idle aircraft of another type: fleet replacement in one step.', { note: 'Shows a dry run first; nothing changes until you apply it.' }) : why('No aircraft has a timetable yet: there is nothing to hand over.')} tipPos="left" onClick=${() => setSwap({ planes: null })}>Replace aircraft on timetables…<//><${Btn} small=${true} disabled=${!needTarget.length} tip=${needTarget.length ? tip('Keep 1 spare of every type', `Sets “spares to keep” to 1 for ${needTarget.map((e) => shortModel(e.model)).join(', ')}: the types with four or more aircraft and no target yet.`, { note: 'Free, and it takes no aircraft off its timetable. Change any target in the table.' }) : why('Every type with four or more aircraft already has a spare target.')} tipPos="left" onClick=${keepOneEach}>Keep 1 spare of every type<//>`}>
-        <div class="nsf-note">An aircraft with no timetable is a spare. When a scheduled aircraft goes into its heavy check (one month, every 6–8 years) or is grounded, a spare of the same type, or a sister type of the same family (a DC-9-10 for a DC-9-30, flying with its own seats), flies its timetable; without one, those flights are cancelled for the month. Automatic scheduling (add round trip, auto-draft, the deputies) leaves the spares you ask for alone.</div>
+        <div class="nsf-note">An idle aircraft is a spare: it steps in when one of its type, or a sister type, is in a heavy check or grounded. With no spare, those flights are cancelled that month. <b>Spares to keep</b> tells the automatic scheduling how many to leave alone.</div>
         <${RenewControl} store=${store} compact=${true} />
         <${DataTable} rows=${byModel} sortable=${true} onRowClick=${(e) => go('fleet', 'cabins', e.model)}
           footer=${{ model: 'Fleet', n: fleet.length, sched: sum(byModel, (e) => e.sched), idle: sum(byModel, (e) => e.idle), value: sum(byModel, (e) => e.value) }}
           columns=${[
             { key: 'model', label: 'Type', sort: (e) => aircraft(e.model)?.name, render: (e) => (e.id ? html`<${TypeCell} model=${e.model} label=${aircraft(e.model)?.name || e.model} strong=${true} width=${48} extra=${[['You operate', `${num(e.n)} · ${num(e.sched)} scheduled, ${num(e.idle)} idle`], ['Average age', `${num(e.age, 1)} years`], { note: 'Click the row for this type’s cabin layout.' }]} />` : html`<span class="strong">${e.model}</span>`) },
             { key: 'n', label: 'Aircraft', align: 'right', format: (v) => num(v) },
-            { key: 'sched', label: 'Scheduled', align: 'right', format: (v) => num(v), tip: tip('Scheduled', 'Aircraft of this type on a timetable that can be flown.', 'An aircraft whose timetable cannot fly counts neither here nor as idle: it shows “not flying” in the table below.') },
+            { key: 'sched', label: 'Flying', align: 'right', format: (v) => num(v), tip: tip('Scheduled', 'Aircraft of this type on a timetable that can be flown.', 'An aircraft whose timetable cannot fly counts neither here nor as idle: it shows “not flying” in the table below.') },
             { key: 'idle', label: 'Idle', align: 'right', format: (v) => num(v), tip: gloss('spare') },
             { key: 'target', label: 'Spares to keep', tip: tip('Spares to keep', 'How many idle aircraft of this type every automatic tool must leave alone: add round trip, auto-draft and the deputies.', 'Changing the number moves no aircraft and costs nothing. A spare still costs its lease or capital every month.', { note: 'Change it at any time.' }), sort: (e) => e.target, render: (e) => html`<div class="nsf-spares">
               <span class="nsf-stepper" role="group" aria-label=${`Spares to keep, ${shortModel(e.model)}`}>
@@ -328,12 +342,7 @@ function AircraftTab({ store, planeId }) {
                 : html`<span class=${cx('small', e.short ? 'warn-text strong' : 'muted')} data-tip=${e.short ? why(`${num(e.idle)} idle, ${num(e.target)} asked for: free up a spare or add aircraft of this type.`) : undefined}>${e.target ? `${e.idle} of ${e.target} spare` : e.idle ? `${e.idle} idle` : e.sched && e.sister > 0 ? html`<span data-tip=${gloss('spare', { note: `No idle ${shortModel(e.model)}, but ${plural('idle sister aircraft', e.sister, 'idle sister aircraft')} of the same family can cover it.` })}>covered by a sister type</span>` : 'none flying'}</span>`}
               ${e.canFree && html`<${Btn} small=${true} tip=${tip('Free up a spare', 'Takes the least-used aircraft of this type off its timetable and re-times its flights onto sister ships where they fit. Flights that do not fit are dropped.', ['Idle now', num(e.idle)], ['Spares asked for', num(e.target)], { note: 'Asks first and reports what was dropped. To undo, give the aircraft a timetable again.' })} onClick=${() => freeSpare(e)}>Free up a spare<//>`}
             </div>` },
-            { key: 'down', label: 'In check', align: 'right', format: (v) => (v ? num(v) : v === 0 ? '—' : ''), tip: tip('In check', 'Aircraft out of service this month for a heavy check or a grounding.', 'A spare of the type or a sister type flies their timetable; with none, those flights are cancelled.') },
-            { key: 'leased', label: 'Leased', align: 'right', format: (v) => (v ? num(v) : v === 0 ? '—' : ''), tip: gloss('lease') },
-            { key: 'age', label: 'Average age', align: 'right', format: (v) => (v == null ? '' : `${num(v, 1)} y`), tip: gloss('age', { note: 'The Profile tab shows the age structure and the years ahead.' }) },
-            { key: 'util', label: 'Utilisation', align: 'right', format: (v, e) => (e.id ? (v == null ? '—' : `${num(v, 1)} h/day`) : ''), tip: gloss('util', { note: 'Here: the scheduled aircraft of each type.' }) },
-            { key: 'seats', label: 'Typical seats', align: 'right', format: (v) => (v == null ? '' : num(v)), tip: tip('Typical seats', 'The manufacturer’s usual layout for the type. Your own seat maps are on the Cabins tab and in the Seat map column below.') },
-            { key: 'value', label: 'Appraised', align: 'right', format: (v) => money(v), tip: gloss('appraisal') },
+            { key: 'age', label: 'Average age', align: 'right', format: (v) => (v == null ? '' : `${num(v, 1)} y`), tip: gloss('age', { note: 'The Plan ahead tab shows what the coming years bring.' }) },
           ]} />
       <//>
       <${Panel} class="c12" flush=${true} title="Aircraft" sub=${shownPlanes.length === fleet.length ? 'Tick aircraft to sell, return, refinance or flag them' : `${num(shownPlanes.length)} of ${num(fleet.length)} shown`} tip=${tip('Aircraft', 'One row per aircraft, grouped by type. Tick rows (or a whole type) to act on several at once: the action bar appears above the table and each button states what it pays or costs for the ticked aircraft.', { note: 'Click a row for that aircraft’s timetable, dates and values.' })}
@@ -403,7 +412,7 @@ function CabinsTab({ store, model, planeId }) {
   const used = { F: (c.F || 0) * A.F, J: (c.J || 0) * A.J, W: (c.W || 0) * A.W, Y: (c.Y || 0) * (c.dense ? A.Yd : A.Y) };
   const total = used.F + used.J + used.W + used.Y, seats = (c.F || 0) + (c.J || 0) + (c.W || 0) + (c.Y || 0), free = area - total;
   const errs = [];
-  if (total > area + 0.5) errs.push(`This layout needs ${num(total, 0)} units of floor; the ${m.name} has ${num(area)}.`);
+  if (total > area + 0.5) errs.push(`This layout does not fit: it needs ${pct(total / area - 1)} more floor than the ${m.name} has. Take out some seats.`);
   if (seats < 10) errs.push('A layout needs at least 10 seats.');
   if ((c.W || 0) > 0 && year < 1999) errs.push('Premium economy and extra-legroom cabins do not exist before 1999.');
   const set = (patch) => setCfg({ F: c.F || 0, J: c.J || 0, W: c.W || 0, Y: c.Y || 0, dense: !!c.dense, ...patch });
@@ -418,28 +427,29 @@ function CabinsTab({ store, model, planeId }) {
   return html`<div>
     <div class="row mb-3"><${PillTabs} small=${true} tabs=${models.map((id) => ({ id, label: `${shortModel(id)} · ${fleet.filter((p) => p.model === id).length || 'on order'}` }))} value=${cur} onChange=${(id) => go('fleet', 'cabins', id)} /></div>
     <div class="grid">
-      <${Panel} class="c8" title=${html`<span class="plane-cell" data-tip=${planeTip(cur)}><${PlaneIcon} model=${cur} width=${60} /><span>${m.name} cabin</span></span>`} sub=${`${m.cat === 'WB' ? 'Widebody' : 'Narrowbody'} · floor area ${num(area)} units (one unit = one tight-pitch economy seat)`}
+      <${Panel} class="c8" title=${html`<span class="plane-cell" data-tip=${planeTip(cur)}><${PlaneIcon} model=${cur} width=${60} /><span>${m.name} cabin</span></span>`} sub=${`${m.cat === 'WB' ? 'Widebody' : 'Narrowbody'} · room for up to ${num(Math.floor(area / A.Yd + 1e-6))} economy seats at a tight pitch`}
         tip=${gloss('cabin', ['Floor area', `${num(area)} units`], ['One unit', 'a tight-pitch economy seat'], ['Refit, per aircraft', founding ? 'free in the founding phase' : money(newPrice(m, cpi) * (P.reconfigPct || 0))])}>
+        <h4 class="mb-2">Pick a layout</h4>
+        <div class="nsf-presets">${data.presets.map((p) => html`<button type="button" key=${p.id} class=${cx('card', sameCfg(p.cfg, c) && 'selected')} data-tip=${tip(p.label, [['First', p.cfg.F], ['Business', p.cfg.J], [m.cat === 'WB' ? 'Premium economy' : 'Extra legroom', p.cfg.W], ['Economy', p.cfg.Y]].filter((x) => x[1] > 0).map((x) => `${num(x[1])} ${x[0].toLowerCase()}`).join(' · ') + (p.cfg.dense ? ' at tight pitch' : ''), ['Seats', `${num(p.seats)}${curSeats ? ` (${p.seats - curSeats >= 0 ? '+' : '−'}${Math.abs(p.seats - curSeats)} vs now)` : ''}`], { note: 'Loads the layout into the editor. Nothing changes until you press Refit.' })} onClick=${() => setCfg({ ...p.cfg })}>
+          <span class="strong small">${p.label}</span><span class="code small">${p.text}</span><span class="muted xs">${num(p.seats)} seats</span></button>`)}</div>
+        <h4 class="mt-4 mb-2">Or set the seats yourself</h4>
         <div class="nsf-floor" role="img" aria-label=${`Floor area used: ${CABINS.map((cb) => `${cb.name} ${num(used[cb.k], 0)}`).join(', ')} of ${area}`}>
           ${CABINS.map((cb) => used[cb.k] > 0 && html`<i key=${cb.k} style=${{ width: (used[cb.k] / Math.max(area, total)) * 100 + '%', background: cb.color }} title=${`${cb.name}: ${c[cb.k]} seats × ${num(cb.k === 'Y' && c.dense ? A.Yd : A[cb.k], 2)} = ${num(used[cb.k], 1)} units`}><span>${cb.k}${c[cb.k]}</span></i>`)}
           ${free > 0.5 && html`<i class="free" style=${{ width: (free / Math.max(area, total)) * 100 + '%' }} title=${`${num(free, 1)} units unused`}><span>${num(free, 0)} free</span></i>`}
           ${total > area + 0.5 && html`<b class="limit" style=${{ left: (area / total) * 100 + '%' }}></b>`}
         </div>
-        <div class="row between small mt-1"><span class=${total > area + 0.5 ? 'neg strong' : 'muted'}>${num(total, 1)} of ${num(area)} units used</span><span><b class="big num">${num(seats)}</b> seats${seats !== curSeats ? html` <span class="muted">(${seats > curSeats ? '+' : '−'}${Math.abs(seats - curSeats)} vs now)</span>` : ''}</span></div>
+        <div class="row between small mt-1"><span class=${total > area + 0.5 ? 'neg strong' : 'muted'}>${pct(Math.min(9.99, total / area))} of the floor used${free >= A.Y ? ` · room for ${num(Math.floor(free / A.Y))} more economy ${Math.floor(free / A.Y) === 1 ? 'seat' : 'seats'}` : ''}</span><span><b class="big num">${num(seats)}</b> seats${seats !== curSeats ? html` <span class="muted">(${seats > curSeats ? '+' : '−'}${Math.abs(seats - curSeats)} vs now)</span>` : ''}</span></div>
         <div class="nsf-cabins mt-3">
           ${CABINS.map((cb) => html`<div class="cab" key=${cb.k}>
             <${NumberField} label=${html`<span><i class="nsf-key" style=${{ background: cb.color }}></i>${cb.k === 'W' && m.cat !== 'WB' ? 'Extra legroom' : cb.name}</span>`} value=${c[cb.k] || 0} min=${0} max=${cb.k === 'Y' ? 900 : 600} disabled=${cb.k === 'W' && year < 1999}
               tip=${tip(cb.k === 'W' && m.cat !== 'WB' ? 'Extra legroom' : cb.name, sells[cb.k].replace(/^[^:]+: /, '').replace(/^./, (ch) => ch.toUpperCase()), ['Floor per seat', `${num(cb.k === 'Y' && c.dense ? A.Yd : A[cb.k], 2)} units`], ['Economy seats it displaces', num((cb.k === 'Y' && c.dense ? A.Yd : A[cb.k]) / A.Y, 1)], ['Fitted now', `${num(c[cb.k] || 0)} seats · ${num(used[cb.k], 0)} units`], cb.k === 'W' && year < 1999 ? { warn: 'Not invented yet: available from 1999.' } : null)}
-              hint=${`${num(cb.k === 'Y' && c.dense ? A.Yd : A[cb.k], 2)} units a seat`} onChange=${(v) => set({ [cb.k]: Math.max(0, Math.round(v)) })} />
+              hint=${cb.k === 'Y' ? (c.dense ? 'tight pitch' : 'standard pitch') : `each takes the room of ${num(A[cb.k] / A.Y, 1)} economy seats`} onChange=${(v) => set({ [cb.k]: Math.max(0, Math.round(v)) })} />
           </div>`)}
         </div>
         <div class="row mt-2"><${Toggle} label="Tight pitch in economy" checked=${!!c.dense} onChange=${(v) => set({ dense: v })} tip=${tip('Tight pitch', 'Less legroom, more economy seats on the same floor. Travellers notice: appeal falls, business travellers’ most of all.', ['Floor per economy seat', `${num(A.Yd, 2)} units instead of ${num(A.Y, 2)}`], ['Economy seats this floor could hold', `${num(Math.floor(area / A.Yd))} instead of ${num(Math.floor(area / A.Y))}`])} />
           <${Btn} small=${true} tip=${`Sets economy to the most seats that fit beside the premium cabins: ${num(fillY())} on this floor`} onClick=${() => set({ Y: fillY() })}>Fill the rest with economy<//>
           ${cfg && html`<${Btn} small=${true} kind="ghost" tip="Back to the layout the aircraft have now. Nothing has been changed yet." onClick=${() => setCfg(null)}>Reset<//>`}</div>
         ${errs.map((e, i) => html`<div class="banner bad mt-2" key=${i}><span class="ico">!</span><div>${e}</div></div>`)}
-        <h4 class="mt-4 mb-2">Ready-made layouts</h4>
-        <div class="nsf-presets">${data.presets.map((p) => html`<button type="button" key=${p.id} class=${cx('card', sameCfg(p.cfg, c) && 'selected')} data-tip=${tip(p.label, [['First', p.cfg.F], ['Business', p.cfg.J], [m.cat === 'WB' ? 'Premium economy' : 'Extra legroom', p.cfg.W], ['Economy', p.cfg.Y]].filter((x) => x[1] > 0).map((x) => `${num(x[1])} ${x[0].toLowerCase()}`).join(' · ') + (p.cfg.dense ? ' at tight pitch' : ''), ['Seats', `${num(p.seats)}${curSeats ? ` (${p.seats - curSeats >= 0 ? '+' : '−'}${Math.abs(p.seats - curSeats)} vs now)` : ''}`], { note: 'Loads the layout into the editor. Nothing changes until you press Refit.' })} onClick=${() => setCfg({ ...p.cfg })}>
-          <span class="strong small">${p.label}</span><span class="code small">${p.text}</span><span class="muted xs">${num(p.seats)} seats</span></button>`)}</div>
         <h4 class="mt-4 mb-2">What each cabin sells</h4>
         <ul class="plain nsf-sells">${CABINS.map((cb) => html`<li key=${cb.k}><i class="nsf-key" style=${{ background: cb.color }}></i><span class="dim small">${sells[cb.k]}</span></li>`)}</ul>
       <//>
@@ -552,7 +562,7 @@ function OrdersTab({ store }) {
     return { keys, data };
   }, [me.orders, g.t]);
   const cancel = async (o) => { if (await confirmDialog({ title: `Cancel the ${aircraft(o.model)?.name || o.model} due ${dateOf(o.t)}?`, text: o.deposit ? `The ${money(o.deposit)} deposit is forfeited.` : 'Nothing has been paid on this one yet.', confirmLabel: 'Cancel order', danger: true })) store.act({ type: 'orderCancel', orderId: o.id }); };
-  if (!orders.length) return html`<${Panel} title="Order book"><${EmptyState} glyph="✈" title="Nothing on order" text="A new aircraft takes a year or more to arrive, so the fleet you want in three years is ordered now. From 1988 lessors can place a type in production within 7–9 months." action=${html`<${Btn} kind="primary" onClick=${() => go('fleet', 'market', 'new')}>New aircraft<//>`} /><//>`;
+  if (!orders.length) return html`<${Panel} title="Order book"><${EmptyState} glyph="✈" title="Nothing on order" text="A new aircraft takes a year or more to arrive, so the fleet you want in three years is ordered now. From 1988 lessors can place a type in production within 7–9 months." action=${html`<${Btn} kind="primary" onClick=${() => go('fleet', 'market')}>New aircraft<//>`} /><//>`;
   const due = sum(orders, (o) => (o.finance === 'lease' ? 0 : o.price - o.deposit));
   return html`<div class="grid">
     <${Panel} class="c12" title="Deliveries by month" sub=${`${plural('aircraft', orders.length, 'aircraft')} on order · next ${deadlineLabel(orders[0].t, st)} · ${money(due)} still to pay on delivery`}
@@ -564,8 +574,6 @@ function OrdersTab({ store }) {
         columns=${[
           { key: 'model', label: 'Type', sort: (o) => aircraft(o.model)?.name, render: (o) => html`<${TypeCell} model=${o.model} label=${aircraft(o.model)?.name || o.model} />` },
           { key: 't', label: 'Delivery', render: (o) => deadlineLabel(o.t, st), tip: 'The month the aircraft joins your fleet, idle and in the type’s standard cabin layout' },
-          { key: 'orderedT', label: 'Ordered', format: (v) => dateShort(v) },
-          { key: 'price', label: 'Price', align: 'right', format: (v) => money(v), tip: 'Agreed when the order was placed, discounts included; it does not move with later prices' },
           { key: 'deposit', label: 'Deposit paid', align: 'right', format: (v) => (v ? money(v) : '—'), tip: gloss('order', { note: 'Forfeited if the order is cancelled.' }) },
           { key: 'due', label: 'Due on delivery', align: 'right', sort: (o) => o.price - o.deposit, render: (o) => (o.finance === 'lease' ? html`<span class="muted" title="A lessor owns it: you pay rent from delivery, nothing on the day">leased</span>` : money(o.price - o.deposit)), tip: 'Price less the deposit: needed in cash on the delivery month, or borrowed' },
           { key: 'finance', label: 'Financing', format: (v) => (v === 'lease' ? 'Lessor order book' : v === 'loan' ? 'Secured loan' : 'Cash (loan if short)'), tip: gloss('loan', { note: 'Cash orders fall back on a loan if the cash is not there on delivery.' }) },
@@ -599,7 +607,7 @@ function AgeProfile({ fleet, TK }) {
   const oldest = fleet.reduce((a, p) => (!a || p.age > a.age ? p : a), null), youngest = fleet.reduce((a, p) => (!a || p.age < a.age ? p : a), null);
   const data = AGE_BANDS.map(([lo, hi, label]) => { const values = {}; for (const p of fleet) { const a = Number(p.age) || 0; if (a >= lo && a < hi) { const k = TK.of(p.model); values[k] = (values[k] || 0) + 1; } } return { label, values }; });
   const over = (y) => ages.filter((a) => a > y).length;
-  return html`<${Panel} class="c6" title="Age profile" sub=${`${plural('aircraft', fleet.length, 'aircraft')} · average ${num(avg, 1)} years`}
+  return html`<${Panel} class="c5" title="How old is the fleet" sub=${`${plural('aircraft', fleet.length, 'aircraft')} · average ${num(avg, 1)} years`}
     tip=${gloss('age', ['Fleet average', `${num(avg, 1)} years`], ['Older than 15 years', `${num(over(15))} of ${num(fleet.length)}`])}>
     <${StackedBars} title="Aircraft by age, years" data=${data} keys=${TK.keys} height=${210} format=${whole} />
     <dl class="dl mt-2">
@@ -607,134 +615,107 @@ function AgeProfile({ fleet, TK }) {
       <dt>Oldest</dt><dd>${oldest ? html`<a href=${href('fleet', oldest.id)}><span class="code">${oldest.reg}</span></a> · ${shortModel(oldest.model)} · ${num(oldest.age, 1)} years` : '—'}</dd>
       <dt>Youngest</dt><dd>${youngest ? html`<a href=${href('fleet', youngest.id)}><span class="code">${youngest.reg}</span></a> · ${shortModel(youngest.model)} · ${num(youngest.age, 1)} years` : '—'}</dd>
     </dl>
-    <div class="muted xs mt-2">Maintenance on an aircraft costs about 2.5% more with every year of age. Past ages are not recorded, so there is no trend line here: the panel beside this one looks forward instead.</div>
+    <div class="muted xs mt-2">Maintenance on an aircraft costs about 2.5% more with every year of age.</div>
   <//>`;
 }
 
-/** the years ahead, from what is already decided: every aircraft a year older each year, orders arriving, flagged aircraft leaving at their check or lease end */
-function Outlook({ store, fleet }) {
-  const st = store.game, me = store.me, g = st.game, H = store.staticData?.history?.regulation || {};
-  const N = Math.max(1, Math.min(8, yearOf(g.tEnd ?? g.t + 96) - yearOf(g.t)));
+/**
+ * Plan ahead: what is already fixed for the coming years, as dated events with their cost — heavy checks, leases ending, aircraft
+ * flagged to leave, deliveries and the noise deadline — and how old the fleet is.
+ */
+function PlanTab({ store }) {
+  const st = store.game, me = store.me, g = st.game, P = store.staticData?.params || {}, H = store.staticData?.history?.regulation || {}, cpi = st.world?.cpi || 1;
+  const fleet = me.fleet || [], orders = me.orders || [];
+  const TK = useMemo(() => typeKeys(fleet), [fleet]);
+  const [months, setMonths] = useState(24);
+  if (!fleet.length && !orders.length) return html`<${Panel}><${EmptyState} glyph="✈" title="Nothing to plan yet" text="Once you have aircraft, this tab lists what the coming years bring: heavy checks, leases ending and deliveries, with what each costs." action=${html`<${Btn} kind="primary" onClick=${() => go('fleet', 'market')}>Aircraft market<//>`} /><//>`;
   const renews = !!me.pol?.deputies?.leaseRenew;
-  const leaveT = (p) => Math.min(p.retireAtCheck && p.checkT != null ? p.checkT : Infinity, p.own === 'lease' && p.lease?.endT != null && (p.returnAtEnd || !renews) ? p.lease.endT : Infinity);
-  const orders = me.orders || [];
-  const ks = Array.from({ length: N + 1 }, (_, k) => k), tk = (k) => g.t + 12 * k;
-  const stay = ks.map((k) => (fleet.length ? sum(fleet, (p) => (Number(p.age) || 0) + k) / fleet.length : null));
-  const committed = ks.map((k) => { const a = [...fleet.filter((p) => leaveT(p) > tk(k)).map((p) => (Number(p.age) || 0) + k), ...orders.filter((o) => o.t <= tk(k)).map((o) => (tk(k) - o.t) / 12)]; return a.length ? sum(a) / a.length : null; });
-  const leaving = fleet.filter((p) => leaveT(p) <= tk(N)).length, arriving = orders.filter((o) => o.t <= tk(N)).length, changed = leaving + arriving > 0;
-  const flat = (v) => ks.map(() => v);
-  const series = [changed ? { name: 'With orders and flagged disposals', data: committed } : null, { name: changed ? 'If every aircraft stays and none arrives' : 'Average age', data: stay, dashed: changed },
-    { name: 'Reputation suffers above 12', data: flat(12), muted: true, dashed: true }, { name: 'Punctuality suffers above 15', data: flat(15), muted: true, dashed: true }].filter(Boolean);
-  // each aircraft's next heavy check, by calendar year (aircraft flagged "out at check" leave instead and are not counted)
-  const y0 = yearOf(g.t), checks = ks.map((k) => { const due = fleet.filter((p) => !p.retireAtCheck && p.checkT != null && yearOf(Math.max(p.checkT, g.t)) === y0 + k); return { label: String(y0 + k), value: due.length, note: due.length ? `${money(sum(due, (p) => p.checkCost || 0))} at today’s prices · ${due.slice(0, 6).map((p) => p.reg).join(', ')}${due.length > 6 ? ` +${due.length - 6}` : ''}` : 'none due' }; });
-  const year = fleet.filter((p) => !p.retireAtCheck && p.checkT != null && p.checkT - g.t <= 12);
   const famOf = (model) => aircraft(model)?.family || model;
   const idle = new Map(); for (const p of fleet) if (p.status === 'active' && !p.chain?.length) idle.set(famOf(p.model), (idle.get(famOf(p.model)) || 0) + 1);
-  const bare = [...new Set(year.filter((p) => p.chain?.length && !(idle.get(famOf(p.model)) > 0)).map((p) => shortModel(p.model)))];
   const ban = me.ctry === 'CA' ? H.stage3DeadlineCA : H.stage3DeadlineUS, banT = ban ? tOf(Number(String(ban).slice(0, 4)), (Number(String(ban).slice(5, 7)) || 1) - 1) : null;
   const noisy = fleet.filter((p) => aircraft(p.model)?.stage === 2 && !p.hush);
-  return html`<${Panel} class="c6" title="The years ahead" sub="From what is already decided: nothing here is a forecast of what you will buy"
-    tip=${tip('The years ahead', 'Every aircraft is a year older each year. Orders arrive on their delivery dates at age zero; aircraft flagged “out at check” or “return at end” leave on those dates, and leases end unless the lease-renewal deputy renews them.', ['Arriving in the period', num(arriving)], ['Leaving in the period', num(leaving)], ['Lease-renewal deputy', renews ? 'on' : 'off'])}>
-    <${LineChart} title="Average fleet age, years" series=${series} labels=${(i) => dateShort(tk(i))} height=${170} format=${(v) => num(v, 1)} zero=${true} />
-    <div class="mt-3"><${BarChart} title="Heavy checks falling due, aircraft a year" data=${checks} height=${150} format=${whole} /></div>
-    <dl class="dl mt-2">
-      <dt><${Term} id="heavyCheck">Next 12 months<//></dt><dd>${year.length ? `${plural('check', year.length)} · ${money(sum(year, (p) => p.checkCost || 0))}` : 'no heavy check due'}${bare.length > 0 && html` <span class="warn-text">· no spare for ${bare.join(', ')}</span>`}</dd>
-      ${noisy.length > 0 && banT != null && html`<dt><${Term} id="stage3">Stage 2, no hush kit<//></dt><dd>${plural('aircraft', noisy.length, 'aircraft')} · ${banT > g.t ? `banned from ${deadlineLabel(banT, st)}` : 'banned now'}</dd>`}
-    </dl>
-    <div class="muted xs mt-2">Only each aircraft’s next check is known (they recur every 6–8 years), so later years undercount. Check costs are today’s estimates.</div>
-  <//>`;
-}
-
-/** real results: one dot per route flown by a single aircraft type — (direct cost + aircraft ownership) ÷ seat-miles flown, against the route's length */
-function StageCost({ store, fleet, TK }) {
-  const me = store.me;
-  const ref = useRef(null), w = useSize(ref);
-  const [asTable, setAsTable] = useState(false);
-  const [hi, setHi] = useState(null);
-  const pts = useMemo(() => {
-    const by = new Map();
-    for (const p of fleet) { if (!p.chain?.length || p.problem) continue; for (const l of p.legs || []) { const k = pairKey(l.from, l.to); (by.get(k) || by.set(k, new Set()).get(k)).add(p.model); } }
-    const out = []; let mixed = 0, regional = 0;
-    for (const r of me.routes || []) {
-      const x = r.stat; if (!x || !(r.d > 0)) continue;
-      if ((r.reg || []).length) { regional++; continue; }
-      const models = by.get(pairKey(r.a, r.b));
-      if (!models || models.size !== 1) { if (models?.size > 1) mixed++; continue; }
-      const seatsFlown = x.lf > 0 && x.pax > 0 ? x.pax / x.lf : (x.freq || 0) * 2 * WEEKS * (x.seats || 0);
-      if (!(seatsFlown > 0)) continue;
-      const model = [...models][0];
-      out.push({ r, model, d: r.d, casm: ((x.cost || 0) + (x.own || 0)) / (seatsFlown * r.d), rasm: (x.rev || 0) / (seatsFlown * r.d), lf: x.lf, seats: x.seats, freq: x.freq });
+  const ev = [];
+  for (const p of fleet) {
+    if (p.checkT != null) {
+      const bare = !p.retireAtCheck && p.chain?.length && !(idle.get(famOf(p.model)) > 0);
+      ev.push({ t: Math.max(p.checkT, g.t), kind: p.retireAtCheck ? 'leave' : 'check', p, cost: p.retireAtCheck ? 0 : p.checkCost || 0, what: p.retireAtCheck ? 'Leaves the fleet instead of its heavy check' : 'Heavy check: out of service for the month', warn: bare ? 'no spare: its flights are cancelled that month' : null });
     }
-    return { list: out.sort((a, b) => a.d - b.d), mixed, regional };
-  }, [me.routes, fleet]);
-  const list = pts.list, H = 260, mg = { l: 46, r: 14, t: 10, b: 30 };
-  const used = TK.keys.filter((k) => list.some((q) => TK.of(q.model) === k.key));
-  const head = html`<div class="chart-head"><span class="chart-title">Cost per seat-mile of each route, by its length</span>${used.length > 1 && html`<${Legend} items=${used.map((k) => ({ name: k.name, color: k.color }))} />`}<span class="spacer"></span>
-    ${list.length > 0 && html`<button type="button" class="btn ghost sm chart-toggle" aria-pressed=${String(asTable)} onClick=${() => setAsTable(!asTable)}>${asTable ? 'Chart' : 'Table'}</button>`}</div>`;
-  let body;
-  if (!list.length) body = html`<${EmptyState} title="No route to plot yet" text="Each route flown for a month by one aircraft type becomes a dot here: its length across, its cost per seat-mile up. Routes shared by two types, and regional-partner routes, are left out." />`;
-  else if (asTable) body = html`<div class="table-wrap" style="max-height:320px"><table class="dt"><thead><tr><th>Route</th><th>Type</th><th class="r">Miles</th><th class="r">Cost / seat-mile</th><th class="r">Revenue / seat-mile</th><th class="r">Load factor</th></tr></thead>
-    <tbody>${list.map((q) => html`<tr key=${q.r.id}><td><a href=${href('routes', q.r.id)}><span class="code">${pairCode(q.r.a, q.r.b)}</span></a></td><td>${shortModel(q.model)}</td><td class="r">${num(q.d)}</td><td class="r">${cents(q.casm)}</td><td class="r">${cents(q.rasm)}</td><td class="r">${pct(q.lf)}</td></tr>`)}</tbody></table></div>`;
-  else {
-    const xmax = Math.max(...list.map((q) => q.d)) * 1.06, ymax = Math.max(...list.map((q) => q.casm)) * 1.12;
-    const pw = Math.max(40, w - mg.l - mg.r), ph = H - mg.t - mg.b;
-    const X = (v) => mg.l + (v / xmax) * pw, Y = (v) => mg.t + (1 - v / ymax) * ph;
-    const tick = (maxV, n) => { const raw = maxV / n, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag, st = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag, out = []; for (let v = 0; v <= maxV + st * 1e-6; v += st) out.push(Number(v.toPrecision(10))); return out; };
-    const over = (q, e) => { setHi(q.r.id); showTip(tip(`${pairCode(q.r.a, q.r.b)} · ${shortModel(q.model)}`, ['Length', `${num(q.d)} mi`], ['Cost per seat-mile', cents(q.casm)], ['Revenue per seat-mile', cents(q.rasm)], ['Load factor', pct(q.lf)], ['Flown', `${num(q.freq)} round trips a week · ${num(q.seats)} seats`], { note: 'Click to open the route.' }), { x: e.clientX, y: e.clientY }); };
-    body = html`<div class="chart" style=${{ height: H + 'px' }}>
-      ${w > 0 && html`<svg width=${w} height=${H} role="img" aria-label=${`Cost per seat-mile against route length for ${plural('route', list.length)}; the Table button lists them`}>
-        ${tick(ymax, 4).map((v) => html`<g key=${'y' + v}><line class=${v === 0 ? 'axisline' : 'gridline'} x1=${mg.l} x2=${mg.l + pw} y1=${Math.round(Y(v)) + 0.5} y2=${Math.round(Y(v)) + 0.5} /><text x=${mg.l - 6} y=${Y(v)} text-anchor="end" dominant-baseline="middle">${cents(v, 1)}</text></g>`)}
-        ${tick(xmax, Math.max(3, Math.floor(pw / 110))).map((v) => html`<text key=${'x' + v} x=${X(v)} y=${H - 14} text-anchor="middle">${num(v)}</text>`)}
-        <text x=${mg.l + pw} y=${H - 1} text-anchor="end">route length, statute miles →</text>
-        ${list.map((q) => html`<circle key=${q.r.id} class=${cx('mark', hi != null && hi !== q.r.id && 'dimmed')} cx=${X(q.d)} cy=${Y(q.casm)} r="5" fill=${TK.color(q.model)} stroke="var(--surface)" stroke-width="2" />`)}
-        ${list.map((q) => html`<circle key=${'h' + q.r.id} cx=${X(q.d)} cy=${Y(q.casm)} r="11" fill="transparent" style="cursor:pointer" onPointerEnter=${(e) => over(q, e)} onPointerMove=${(e) => over(q, e)} onPointerLeave=${() => { setHi(null); hideTip(); }} onClick=${() => { hideTip(); go('routes', q.r.id); }} />`)}
-      </svg>`}
-    </div>`;
+    if (p.own === 'lease' && p.lease?.endT != null) {
+      const goes = p.returnAtEnd || !renews;
+      ev.push({ t: Math.max(p.lease.endT, g.t), kind: goes ? 'leave' : 'renew', p, cost: 0, what: goes ? 'Lease ends: it goes back to the lessor' : 'Lease ends: your deputy renews it', warn: goes && p.chain?.length ? 'its flights stop unless another aircraft takes them over' : null });
+    }
   }
-  return html`<${Panel} class="c12" title="Cost per seat-mile against stage length" sub=${list.length ? `Last month · ${plural('route', list.length)} flown by one aircraft type${pts.mixed ? ` · ${pts.mixed} shared by two types left out` : ''}${pts.regional ? ` · ${pts.regional} with regional partners left out` : ''}` : 'Last month'}
-    tip=${gloss('casm', 'Here, per route: (direct costs + the ownership cost of the aircraft time it uses) ÷ (seats flown × miles). Station, hub and head-office costs are not in it, so the dots sit below your network CASM.', { note: 'Short routes cost more per seat-mile for every type: a dot well above its neighbours of the same length is the one to look at.' })}>
-    <div ref=${ref}>${head}${body}</div>
-    ${list.length > 0 && html`<div class="muted xs mt-2">Each dot is one route last month: (fuel, crews, maintenance, airport fees, onboard service, distribution + aircraft ownership) ÷ seat-miles flown. Colour is the aircraft type flying it. Routes get cheaper per seat-mile as they get longer; compare a dot with others of similar length.</div>`}
-  <//>`;
-}
-
-function ProfileTab({ store }) {
-  const me = store.me, fleet = me.fleet || [];
-  const TK = useMemo(() => typeKeys(fleet), [fleet]);
-  if (!fleet.length) return html`<${Panel}><${EmptyState} glyph="✈" title="No aircraft to profile" text="Once you have aircraft, this tab shows how old they are, when their heavy checks fall due and what your routes cost per seat-mile." action=${html`<${Btn} kind="primary" onClick=${() => go('fleet', 'market')}>Aircraft market<//>`} /><//>`;
-  return html`<div class="grid">
-    <${AgeProfile} fleet=${fleet} TK=${TK} />
-    <${Outlook} store=${store} fleet=${fleet} />
-    <${StageCost} store=${store} fleet=${fleet} TK=${TK} />
+  for (const o of orders) ev.push({ t: o.t, kind: 'new', model: o.model, cost: o.finance === 'lease' ? 0 : (o.price || 0) - (o.deposit || 0), what: o.finance === 'lease' ? 'New aircraft arrives, leased: rent starts' : 'New aircraft arrives: the balance is due' });
+  if (noisy.length && banT != null && banT > g.t) ev.push({ t: banT, kind: 'noise', cost: sum(noisy.filter((p) => aircraft(p.model)?.hushkit), (p) => newPrice(aircraft(p.model), cpi) * (P.hushkitPct || 0)), what: `Noise deadline: ${plural('aircraft', noisy.length, 'aircraft')} without a hush kit ${noisy.length === 1 ? 'is' : 'are'} banned`, warn: 'fit hush kits or replace them before then', n: noisy.length });
+  ev.sort((a, b) => a.t - b.t);
+  ev.forEach((e, i) => { e.id = i; });
+  const within = (n) => ev.filter((e) => e.t - g.t <= n);
+  const y1 = within(12), checks1 = y1.filter((e) => e.kind === 'check'), new1 = y1.filter((e) => e.kind === 'new'), leave1 = y1.filter((e) => e.kind === 'leave');
+  const cash1 = sum(y1.filter((e) => e.kind !== 'noise'), (e) => e.cost || 0), bare1 = checks1.filter((e) => e.warn).length;
+  const ages = fleet.map((p) => Number(p.age) || 0), avg = ages.length ? sum(ages) / ages.length : 0;
+  // one line per calendar year
+  const y0 = yearOf(g.t), N = Math.max(1, Math.min(6, yearOf(g.tEnd ?? g.t + 72) - y0 + 1));
+  const years = Array.from({ length: N }, (_, k) => { const list = ev.filter((e) => yearOf(e.t) === y0 + k); const ch = list.filter((e) => e.kind === 'check'), nw = list.filter((e) => e.kind === 'new'), lv = list.filter((e) => e.kind === 'leave');
+    return { id: y0 + k, year: y0 + k, checks: ch.length, checkCost: sum(ch, (e) => e.cost), arrive: nw.length, due: sum(nw, (e) => e.cost), leave: lv.length, noise: list.find((e) => e.kind === 'noise') || null, cash: sum(list.filter((e) => e.kind !== 'noise'), (e) => e.cost || 0) }; });
+  const KIND = { check: ['warn', 'check'], leave: ['', 'leaves'], renew: ['info', 'renewed'], new: ['ok', 'arrives'], noise: ['bad', 'noise rule'] };
+  return html`<div>
+    <div class="tiles mb-3">
+      <${KpiTile} label="Cash needed, next 12 months" value=${money(cash1)} sub=${`${plural('heavy check', checks1.length)} · ${plural('delivery', new1.length, 'deliveries')}`} tip=${tip('Cash needed, next 12 months', 'What is already fixed: heavy checks falling due and the balance on aircraft being delivered.', ['Heavy checks', money(sum(checks1, (e) => e.cost))], ['Deliveries', money(sum(new1, (e) => e.cost))], { note: 'Check costs are today’s estimates. Rent, loans and hush kits are not in this figure.' })} />
+      <${KpiTile} label="Heavy checks, next 12 months" value=${num(checks1.length)} sub=${bare1 ? `${num(bare1)} with no spare to cover` : checks1.length ? 'all covered by a spare' : 'none due'} tip=${gloss('heavyCheck')} />
+      <${KpiTile} label="Leaving, next 12 months" value=${num(leave1.length)} sub=${leave1.length ? 'leases ending or flagged to go' : 'no aircraft leaves'} tip=${tip('Leaving', 'Leased aircraft whose lease ends and is not renewed, and aircraft you flagged to go at their heavy check.', ['Lease-renewal deputy', renews ? 'on' : 'off'])} />
+      <${KpiTile} label="Arriving, next 12 months" value=${num(new1.length)} sub=${orders.length > new1.length ? `${num(orders.length - new1.length)} more later` : orders.length ? 'all your orders' : 'nothing on order'} onClick=${() => go('fleet', 'market', 'orders')} tip="New aircraft on order. They arrive idle: give them flights when they land." />
+      <${KpiTile} label="Average age" value=${`${num(avg, 1)} y`} sub=${avg > 15 ? 'over 15: hurts punctuality and reputation' : avg > 12 ? 'over 12: weighs on reputation' : 'under 12: no penalty'} tip=${gloss('age')} />
+    </div>
+    <div class="grid">
+      <div class="c7 col">
+        <${Panel} flush=${true} title="Year by year" sub="What is already fixed: nothing here guesses what you will buy">
+          <${DataTable} rows=${years} sortable=${false} columns=${[
+            { key: 'year', label: 'Year', render: (r) => html`<b>${r.year}</b>${r.noise ? html` <${Badge} kind="bad" tip=${tip('Noise deadline', `${plural('aircraft', r.noise.n, 'aircraft')} of yours ${r.noise.n === 1 ? 'is' : 'are'} banned from ${deadlineLabel(r.noise.t, st)} without a hush kit.`, ['Hush kits for them, about', money(r.noise.cost)])}>noise deadline<//>` : ''}` },
+            { key: 'checks', label: 'Heavy checks', align: 'right', render: (r) => (r.checks ? html`${num(r.checks)} <span class="muted">· ${money(r.checkCost)}</span>` : '—'), tip: gloss('heavyCheck', { note: 'Only each aircraft’s next check is known, so later years undercount.' }) },
+            { key: 'leave', label: 'Leaving', align: 'right', render: (r) => (r.leave ? num(r.leave) : '—'), tip: 'Leases ending without renewal, and aircraft flagged to go at their check' },
+            { key: 'arrive', label: 'Arriving', align: 'right', render: (r) => (r.arrive ? html`${num(r.arrive)} <span class="muted">· ${money(r.due)}</span>` : '—'), tip: 'New aircraft delivered, and the balance due on them' },
+            { key: 'cash', label: 'Cash needed', align: 'right', render: (r) => (r.cash ? html`<b>${money(r.cash)}</b>` : '—'), tip: 'Heavy checks plus the balance on deliveries' },
+          ]} />
+        <//>
+        <${Panel} flush=${true} title="What is coming" sub=${`The next ${months} months, in order`} actions=${html`<${PillTabs} small=${true} value=${months} onChange=${setMonths} tabs=${[{ id: 12, label: '1 year' }, { id: 24, label: '2 years' }, { id: 60, label: '5 years' }]} />`}>
+          <${DataTable} rows=${within(months)} sortable=${false} maxHeight=${520} empty="Nothing is due in this period."
+            columns=${[
+              { key: 't', label: 'When', render: (e) => deadlineLabel(e.t, st) },
+              { key: 'who', label: 'Aircraft', render: (e) => (e.p ? html`<a class="linkcode mono" href=${href('fleet', 'aircraft', e.p.id)}>${e.p.reg}</a> <span class="muted">${shortModel(e.p.model)}</span>` : e.model ? html`<a class="linkcode" href=${href('fleet', 'market', 'orders')}>${shortModel(e.model)}</a>` : html`<span class="muted">${plural('aircraft', e.n || 0, 'aircraft')}</span>`) },
+              { key: 'what', label: 'What happens', render: (e) => html`<${Badge} kind=${KIND[e.kind][0] || undefined}>${KIND[e.kind][1]}<//> ${e.what}${e.warn ? html` <span class="warn-text">· ${e.warn}</span>` : ''}` },
+              { key: 'cost', label: 'Cost', align: 'right', render: (e) => (e.cost ? money(e.cost) : '—') },
+            ]} />
+        <//>
+      </div>
+      <${AgeProfile} fleet=${fleet} TK=${TK} />
+    </div>
   </div>`;
 }
 
 // =====================================================================================================
 // the screen
 // =====================================================================================================
-const SHOP_KIT = { OfferDialog, OrderDialog, ListDialog, costOf, dealerPct, earlyPenalty, depositMonths };
+const SHOP_KIT = { OfferDialog, OrderDialog, ListDialog, Orders: OrdersTab, costOf, dealerPct, earlyPenalty, depositMonths };
 export default function Fleet({ store, args }) {
   const st = store.game, me = store.me;
   const cssOk = useCss();
   if (!me || !st) return null;
   if (!cssOk) return html`<div class="empty"><${Spinner} /></div>`;
-  const tab = TABS.includes(args[0]) ? args[0] : 'aircraft';
+  const tab = args[0] === 'orders' ? 'market' : TABS.includes(args[0]) ? args[0] : 'aircraft'; // the old Orders tab is Market › On order
   const planeId = tab === 'aircraft' ? (args[0] === 'aircraft' ? args[1] : args[0]) || null : null;
   const used = (st.market?.used || []).filter((L) => !L.mine).length, myOffers = (st.market?.used || []).filter((L) => L.myOffer).length;
   return html`<div class="nsf-screen nsf-fleetscreen">
     <${Tabs} class="mb-3" value=${tab} onChange=${(id) => go('fleet', id === 'aircraft' ? null : id)} tabs=${[
-      { id: 'aircraft', label: 'Aircraft', badge: (me.fleet || []).length, badgeKind: 'info', tip: 'Every aircraft you operate: spares, sales, lease returns, hush kits and bulk replacement' },
-      { id: 'profile', label: 'Profile', tip: 'Charts: the fleet’s age structure, the heavy checks and average age of the years ahead, and what your routes cost per seat-mile by stage length' },
+      { id: 'aircraft', label: 'My fleet', badge: (me.fleet || []).length, badgeKind: 'info', tip: 'Every aircraft you operate, what needs you, and how many spares to keep' },
+      { id: 'profile', label: 'Plan ahead', tip: 'What the coming years bring: heavy checks, leases ending, deliveries and the noise deadline, with what each costs' },
       { id: 'cabins', label: 'Cabins', tip: gloss('cabin') },
-      { id: 'market', label: 'Market', badge: myOffers || used, badgeKind: myOffers ? 'accent' : 'info', tip: myOffers ? `Used and new aircraft · ${plural('offer', myOffers)} of yours pending` : `Used and new aircraft · ${used} used aircraft listed` },
-      { id: 'orders', label: 'Orders', badge: (me.orders || []).length, badgeKind: 'info', tip: 'New aircraft on order: delivery dates, deposits and what falls due' },
-      { id: 'all', label: 'All airlines', tip: 'Every aircraft the airlines in this game fly: who flies which type, how old the fleets are, how hard they are worked and what is on order' },
+      { id: 'market', label: 'Market', badge: myOffers || undefined, badgeKind: 'accent', tip: myOffers ? `Get, sell and order aircraft · ${plural('offer', myOffers)} of yours waiting` : 'Get aircraft (new, used or leased), sell or hand back your own, and see what you have on order' },
+      { id: 'all', label: 'Rivals’ fleets', tip: 'What the other airlines fly: how many, how old, and what they have on order' },
     ]} />
     ${tab === 'aircraft' && html`<${AircraftTab} store=${store} planeId=${planeId} />`}
-    ${tab === 'profile' && html`<${ProfileTab} store=${store} />`}
+    ${tab === 'profile' && html`<${PlanTab} store=${store} />`}
     ${tab === 'cabins' && html`<${CabinsTab} store=${store} model=${args[1]} planeId=${args[2]} />`}
-    ${tab === 'market' && html`<${ShopTab} store=${store} args=${args.slice(1)} kit=${SHOP_KIT} />`}
-    ${tab === 'orders' && html`<${OrdersTab} store=${store} />`}
+    ${tab === 'market' && html`<${ShopTab} store=${store} args=${args[0] === 'orders' ? ['orders'] : args.slice(1)} kit=${SHOP_KIT} />`}
     ${tab === 'all' && html`<${AllFleetsTab} store=${store} sel=${args[1]} />`}
   </div>`;
 }
@@ -752,7 +733,7 @@ const yrs = (v) => (v == null ? '—' : `${num(v, 1)} y`);
 function AllFleetsTab({ store, sel }) {
   const st = store.game, me = store.me, year = st.game?.year || yearOf(st.game?.t || 0);
   const airlines = (st.airlines || []).filter((a) => !a.dead && (a.fleetDetail || []).length);
-  const [by, setBy] = useState('types');
+  const [by, setBy] = useState('airlines');
   // one row per type, summed over the airlines
   const types = useMemo(() => {
     const m = new Map();
@@ -777,12 +758,8 @@ function AllFleetsTab({ store, sel }) {
   const typeCols = [
     { key: 'name', label: 'Type', sort: (r) => r.m.name, render: (r) => html`<span class="row tight nowrap"><${PlaneIcon} model=${r.id} width=${40} tip=${planeTip(r.id)} /><span><b>${shortModel(r.id)}</b><div class="muted xs">${r.m.maker} · ${prod(r.m)}</div></span></span>` },
     { key: 'n', label: 'In service', align: 'right', tip: 'Aircraft of this type in all the airlines’ fleets', render: (r) => html`<b>${num(r.n)}</b>${r.n - r.flying > 0 ? html`<div class="muted xs">${num(r.n - r.flying)} idle</div>` : ''}` },
-    { key: 'share', label: 'Share', align: 'right', sort: (r) => r.n, tip: 'Share of every aircraft in the game', render: (r) => pct(total ? r.n / total : 0) },
     { key: 'ops', label: 'Operators', sort: (r) => r.ops, tip: 'The airlines flying it, with how many each (hover a chip for their figures)', render: (r) => fins(r.by) },
-    { key: 'seats', label: 'Seats', align: 'right', tip: 'Average seats as the airlines have them fitted', render: (r) => num(r.seats) },
     { key: 'age', label: 'Avg age', align: 'right', tip: 'Average age of the aircraft of this type in service, and the oldest one', render: (r) => html`${yrs(r.age)}<div class="muted xs">oldest ${yrs(r.oldest)}</div>` },
-    { key: 'blockDay', label: 'Hours a day', align: 'right', tip: 'Average block hours a day for the aircraft of this type that fly a timetable', render: (r) => (r.blockDay == null ? '—' : num(r.blockDay, 1)) },
-    { key: 'leased', label: 'Leased', align: 'right', tip: 'How many of them the airlines lease rather than own, and the share', render: (r) => (r.leased ? `${num(r.leased)} (${pct(r.leased / r.n)})` : '—') },
     { key: 'onOrder', label: 'On order', align: 'right', tip: 'New ones ordered by the airlines and not yet delivered', render: (r) => (r.onOrder ? html`<b>${num(r.onOrder)}</b>` : '—') },
     { key: 'mine', label: 'You', tip: 'How many of them you have', align: 'right', render: (r) => (r.mine ? html`<b>${num(r.mine)}</b>` : html`<span class="muted">—</span>`) },
   ];
@@ -796,13 +773,8 @@ function AllFleetsTab({ store, sel }) {
   const airCols = [
     { key: 'name', label: 'Airline', sort: (r) => r.a.name, render: (r) => html`<${AirlineTag} airline=${r.a} link=${true} />${r.a.style ? html`<div class="muted xs"><span class="term" tabindex="0" data-tip=${gloss('style')}>${r.a.style.label}</span></div>` : ''}` },
     { key: 'n', label: 'Aircraft', align: 'right', tip: 'Aircraft in the fleet, owned and leased, and how many of them fly no timetable', render: (r) => html`<b>${num(r.n)}</b>${r.idle ? html`<div class="muted xs">${num(r.idle)} idle</div>` : ''}` },
-    { key: 'seats', label: 'Seats', align: 'right', tip: 'Seats across the whole fleet', render: (r) => num(r.seats) },
-    { key: 'types', label: 'Types', align: 'right', tip: 'Aircraft types, and the families they belong to (each family has its own spares, training and overhead)', render: (r) => `${num(r.types)} · ${plural('family', r.fams, 'families')}` },
     { key: 'mix', label: 'Mix', sort: false, tip: 'The airline’s four biggest types (hover one for its figures)', render: (r) => html`<span class="row tight nowrap">${[...r.a.fleetDetail].sort((p, q) => q.n - p.n).slice(0, 4).map((x) => html`<span key=${x.model} class="nsf-allmix" data-tip=${tip(aircraft(x.model)?.name || x.model, ['Aircraft', num(x.n)], ['Average age', yrs(x.age)], ['Seats', num(x.seats)], x.blockDay != null && ['Hours a day', num(x.blockDay, 1)], x.onOrder && ['On order', num(x.onOrder)])}>${num(x.n)}× ${shortModel(x.model)}</span>`)}</span>` },
-    { key: 'wide', label: 'Widebodies', align: 'right', tip: 'Twin-aisle aircraft: the long-haul and the densest domestic flying', render: (r) => (r.wide ? num(r.wide) : '—') },
     { key: 'age', label: 'Avg age', align: 'right', tip: 'Average age of the fleet: older aircraft burn more fuel and need more maintenance', render: (r) => yrs(r.age) },
-    { key: 'blockDay', label: 'Hours a day', align: 'right', tip: 'Average block hours a day across the aircraft that fly a timetable (utilization)', render: (r) => (r.blockDay == null ? '—' : num(r.blockDay, 1)) },
-    { key: 'leased', label: 'Leased', align: 'right', tip: 'Aircraft leased rather than owned, and the share of the fleet', render: (r) => (r.leased ? `${num(r.leased)} (${pct(r.leased / Math.max(1, r.n))})` : '—') },
     { key: 'onOrder', label: 'On order', align: 'right', tip: 'New aircraft ordered and not yet delivered', render: (r) => (r.onOrder ? html`<b>${num(r.onOrder)}</b>` : '—') },
   ];
   const bands = SIZE_BANDS.map((b, i) => ({ key: b.key, name: b.name, color: seriesColor(i) }));
@@ -812,9 +784,7 @@ function AllFleetsTab({ store, sel }) {
   return html`<div class="col">
     <div class="tiles">
       <${KpiTile} label="Aircraft in the game" value=${num(total)} sub=${`${num(flying)} flying a timetable · ${plural('airline', airlines.length)}`} tip=${tip('Aircraft in the game', 'Every aircraft owned or leased by the airlines in this game.', ['Flying a timetable', num(flying)], ['Idle or spare', num(total - flying)])} />
-      <${KpiTile} label="Your share" value=${pct(total ? myN / total : 0)} sub=${`${num(myN)} of ${num(total)}`} tip=${tip('Your share', 'Your aircraft as a share of every aircraft the airlines in this game fly. A size comparison, not a market share: see Industry for traffic.')} />
       <${KpiTile} label="Average age" tip=${tip('Average age', 'Of every aircraft in the game, and of yours. Older aircraft burn more fuel, cost more to maintain and look dated to passengers.')} value=${yrs(avgAge)} sub=${`yours ${yrs(me.fleet?.length ? me.fleet.reduce((s, p) => s + (p.age || 0), 0) / me.fleet.length : null)}`} />
-      <${KpiTile} label="Types in service" tip=${tip('Types in service', 'Aircraft types flown by at least one airline, and the makers’ shares of all the aircraft.')} value=${num(types.filter((t) => t.n > 0).length)} sub=${[...makers.entries()].sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, v]) => `${k} ${pct(v / Math.max(1, total))}`).join(' · ')} />
       <${KpiTile} label="On order" value=${num(onOrder)} sub=${`leased ${pct(total ? leased / total : 0)} of the fleet`} tip=${tip('On order', 'New aircraft the airlines have ordered and not yet received. Order books are public.')} />
     </div>
     <div class="grid">
@@ -822,7 +792,7 @@ function AllFleetsTab({ store, sel }) {
       <div class="c5"><${Panel} title="Most flown types" sub="aircraft in service, all airlines"><${BarChart} horizontal=${true} data=${types.slice(0, 8).map((t) => ({ label: shortModel(t.id), value: t.n, color: t.mine ? 'var(--accent-2)' : undefined }))} height=${220} onPick=${(d) => { const t = types.find((x) => shortModel(x.id) === d.label); if (t) pick(t.id); }} /><div class="muted xs mt-1">Highlighted: types you fly.</div><//></div>
     </div>
     <${Panel} flush=${true} title=${by === 'types' ? 'By aircraft type' : 'By airline'} sub=${by === 'types' ? 'click a type for who flies it' : null}
-      actions=${html`<${PillTabs} small=${true} value=${by} onChange=${setBy} tabs=${[{ id: 'types', label: 'By type' }, { id: 'airlines', label: 'By airline' }]} />`}>
+      actions=${html`<${PillTabs} small=${true} value=${by} onChange=${setBy} tabs=${[{ id: 'airlines', label: 'By airline' }, { id: 'types', label: 'By type' }]} />`}>
       ${by === 'types' ? html`<${DataTable} rows=${types} columns=${typeCols} defaultSort=${{ key: 'n', dir: 'desc' }} onRowClick=${(r) => pick(r.id)} activeKey=${sel} />`
         : html`<${DataTable} rows=${fleetRows} columns=${airCols} defaultSort=${{ key: 'n', dir: 'desc' }} />`}
     <//>
@@ -830,17 +800,14 @@ function AllFleetsTab({ store, sel }) {
       <div class="row nowrap" style="align-items:flex-start;gap:16px;flex-wrap:wrap">
         <${PlaneIcon} model=${cur.id} width=${120} />
         <dl class="dl" style="min-width:220px">
-          <dt>Typical seats</dt><dd>${num(cur.m.seats)}</dd><dt>Range</dt><dd>${num(cur.m.range)} nm</dd><dt>Cruise</dt><dd>${num(cur.m.speed)} kt</dd>
-          <dt>Fuel</dt><dd>${num(cur.m.fuel)} kg an hour</dd><dt>Cockpit</dt><dd>${cur.m.crew} crew</dd>
+          <dt>Seats, usually</dt><dd>${num(cur.m.seats)}</dd><dt>Flies up to</dt><dd>${num(Math.round(cur.m.range / NM_PER_MI / 1.06 / 10) * 10)} miles</dd>
+          <dt>Cockpit</dt><dd>${cur.m.crew === 3 ? '3: two pilots and an engineer' : '2 pilots'}</dd><dt>Built</dt><dd>${cur.m.from}–${cur.m.to >= 2031 ? 'today' : cur.m.to}</dd>
         </dl>
         <div class="grow" style="min-width:0">
           <${DataTable} rows=${cur.by.map((x) => ({ ...x, id: x.airline.id }))} defaultSort=${{ key: 'n', dir: 'desc' }} columns=${[
             { key: 'name', label: 'Airline', sort: (r) => r.airline.name, render: (r) => html`<${AirlineTag} airline=${r.airline} link=${true} />` },
             { key: 'n', label: 'Aircraft', align: 'right', tip: 'Of this type in the airline’s fleet, and how many fly no timetable', render: (r) => html`<b>${num(r.n)}</b>${r.idle ? html`<span class="muted xs"> · ${num(r.idle)} idle</span>` : ''}` },
-            { key: 'seats', label: 'Seats each', align: 'right', tip: 'Average seats as this airline has them fitted', render: (r) => num(r.seats) },
             { key: 'age', label: 'Age', align: 'right', tip: 'Average age, and the youngest to the oldest', render: (r) => html`${yrs(r.age)}<div class="muted xs">${yrs(r.youngest)}–${yrs(r.oldest)}</div>` },
-            { key: 'blockDay', label: 'Hours a day', align: 'right', tip: 'Average block hours a day of the ones that fly a timetable', render: (r) => (r.blockDay == null ? '—' : num(r.blockDay, 1)) },
-            { key: 'leased', label: 'Leased', align: 'right', tip: 'Leased rather than owned', render: (r) => (r.leased ? num(r.leased) : '—') },
             { key: 'onOrder', label: 'On order', align: 'right', tip: 'Ordered new and not yet delivered, with the first delivery', render: (r) => (r.onOrder ? html`<b>${num(r.onOrder)}</b><div class="muted xs">first ${dateShort(r.nextDelivery)}</div>` : '—') },
           ]} />
         </div>
