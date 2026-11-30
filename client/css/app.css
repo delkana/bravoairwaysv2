@@ -678,3 +678,5 @@ a.airline-tag.linkcode:hover .ellipsis { text-decoration: underline; }
 .fl-todo li::before { content: '•'; position: absolute; left: 4px; color: var(--muted); font-weight: 700; }
 .fl-todo li.warn::before { content: '!'; color: var(--warn); }
 .fl-todo li .grow { flex: 1 1 320px; min-width: 0; }
+
+.shop-more { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding-top: var(--sp-2); border-top: 1px solid var(--border); }

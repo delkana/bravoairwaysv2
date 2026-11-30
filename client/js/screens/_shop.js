@@ -28,7 +28,9 @@ function useShop(store, kit, stage) {
   const st = store.game, me = store.me, g = st.game, mk = st.market || {};
   return useMemo(() => {
     const cpi = st.world?.cpi || 1, fuel = st.world?.fuel || 0, rate = mk.leaseRate ?? 0.012, util = clamp(Math.round(me.util || 0), 9, 16); // a full working day at least: a half-built timetable must not make cheap old aircraft look best
-    const fleet = me.fleet || [], routes = me.routes || [];
+    const fleet = me.fleet || [], routes = me.routes || [], P = store.staticData?.params || {};
+    const have = (me.cash || 0) + Math.max(0, (me.revolver?.limit || 0) - (me.revolver?.drawn || 0)), apr = (st.world?.baseRate ?? 0.08) + (me.credit?.spread ?? 0.03);
+    const depPct = P.depositPct ?? 0.15, depM = kit.depositMonths(P), usedLoan = P.usedLoanPct ?? 0.75, newTerm = P.loanTermMonths ?? 144;
     const myCount = new Map(), myFam = new Set();
     for (const p of fleet) { myCount.set(p.model, (myCount.get(p.model) || 0) + 1); myFam.add(famOf(p.model)); }
     // what the seats you fly today cost at this distance: the yardstick every type is held against
@@ -46,11 +48,17 @@ function useShop(store, kit, stage) {
       const leaseUsed = x.used.filter((L) => L.leasable), leaseNew = !!x.cat && !x.cat.launch && g.year >= 1988;
       const rents = [...leaseUsed.map((L) => L.value * rate), ...(leaseNew ? [newP * rate] : [])];
       const fits = routes.filter((r) => canFly(m, r.d || 0)).length;
-      return { ...x, usedMin, newP, from, cost, vs: baseline && cost.inRange ? cost.total / baseline - 1 : null, leaseUsed, leaseNew, rentFrom: rents.length ? Math.min(...rents) : null,
+      // the least cash any way of getting one takes up front, the lowest monthly bill of the financed ways, and how soon one can be had
+      const ups = [], bills = [];
+      if (x.cat) { ups.push(newP * depPct); bills.push(payOf(newP * 0.8, apr, newTerm)); if (leaseNew) { ups.push(0); bills.push(newP * rate * 0.92 * 1.08); } }
+      for (const L of x.used) { const loan = usedLoan * Math.min(L.ask, L.value); ups.push(L.ask - loan); bills.push(payOf(loan, apr, 96)); if (L.leasable) { ups.push(L.value * rate * depM); bills.push(L.value * rate); } }
+      const upfront = ups.length ? Math.min(...ups) : null, bill = bills.length ? Math.min(...bills) : null;
+      const arrive = x.used.length ? 1 : x.cat ? (leaseNew ? Math.min(8, x.cat.lead) : x.cat.lead) : 999;
+      return { ...x, upfront, bill, arrive, canPay: upfront != null && upfront <= have, usedMin, newP, from, cost, vs: baseline && cost.inRange ? cost.total / baseline - 1 : null, leaseUsed, leaseNew, rentFrom: rents.length ? Math.min(...rents) : null,
         mine: myCount.get(x.id) || 0, rel: myCount.get(x.id) ? 'mine' : myFam.has(famOf(x.id)) ? 'sister' : 'new', fits, nRoutes: routes.length };
     });
     return { rows, baseline, util, rate };
-  }, [mk.catalogue, mk.used, me.fleet, me.routes, stage, g.year, mk.leaseRate, st.world?.fuel]);
+  }, [mk.catalogue, mk.used, me.fleet, me.routes, stage, g.year, mk.leaseRate, st.world?.fuel, me.cash, me.revolver?.drawn]);
 }
 
 /** the type's standing with you: in the fleet, a sister of something you fly, or a new family */
@@ -73,12 +81,13 @@ function ShopHome({ store, kit, f, setF, stage, route }) {
   const routes = useMemo(() => (me.routes || []).slice().sort((a, b) => `${apCode(a.a)}${apCode(a.b)}`.localeCompare(`${apCode(b.a)}${apCode(b.b)}`)), [me.routes]);
   const band = SEAT_BANDS.find((b) => b.value === f.seats) || SEAT_BANDS[0];
   const q = f.q.trim().toLowerCase();
-  const shown = rows.filter((x) => band.test(x.m) && (!route || x.cost.inRange) && (!f.known || x.rel !== 'new')
+  const shown = rows.filter((x) => band.test(x.m) && (!route || x.cost.inRange) && (!f.known || x.rel !== 'new') && (!f.pay || x.canPay) && (!f.quiet || x.m.stage !== 2) && (!f.two || x.m.crew !== 3)
     && (f.how === 'any' || (f.how === 'now' ? x.used.length > 0 : f.how === 'new' ? !!x.cat : x.rentFrom != null))
     && (!q || `${x.m.name} ${x.m.maker} ${x.id}`.toLowerCase().includes(q)));
-  const sorters = { cost: (a, b) => (a.cost.inRange ? a.cost.total : 9) - (b.cost.inRange ? b.cost.total : 9), seats: (a, b) => a.m.seats - b.m.seats, price: (a, b) => (a.from ?? 9e12) - (b.from ?? 9e12), range: (a, b) => b.m.range - a.m.range };
+  const sorters = { cost: (a, b) => (a.cost.inRange ? a.cost.total : 9) - (b.cost.inRange ? b.cost.total : 9), seats: (a, b) => a.m.seats - b.m.seats, price: (a, b) => (a.from ?? 9e12) - (b.from ?? 9e12), range: (a, b) => b.m.range - a.m.range,
+    soon: (a, b) => a.arrive - b.arrive || a.m.seats - b.m.seats, bill: (a, b) => (a.bill ?? 9e12) - (b.bill ?? 9e12) };
   shown.sort(sorters[f.sort] || sorters.seats);
-  const filtered = f.seats !== 'any' || f.how !== 'any' || f.known || q || route;
+  const filtered = f.seats !== 'any' || f.how !== 'any' || f.known || f.pay || f.quiet || f.two || q || route;
   return html`<div>
     <${Panel} class="mb-3" bodyClass="shop-filter">
       <${Select} small=${true} label="For which route" value=${f.route || ''} onChange=${(v) => setF({ ...f, route: v || null })}
@@ -88,17 +97,23 @@ function ShopHome({ store, kit, f, setF, stage, route }) {
       <${Select} small=${true} label="How to get it" value=${f.how} onChange=${(v) => setF({ ...f, how: v })}
         options=${[{ value: 'any', label: 'Any way' }, { value: 'now', label: 'Used, listed now' }, { value: 'new', label: 'New from the factory' }, { value: 'lease', label: 'Can be leased' }]} />
       <${Select} small=${true} label="Sort by" value=${f.sort} onChange=${(v) => setF({ ...f, sort: v })}
-        options=${[{ value: 'seats', label: 'Seats, fewest first' }, { value: 'cost', label: 'Cheapest per seat to run' }, { value: 'price', label: 'Cheapest to get' }, { value: 'range', label: 'Range, longest first' }]} />
+        options=${[{ value: 'seats', label: 'Seats, fewest first' }, { value: 'cost', label: 'Cheapest per seat to run' }, { value: 'price', label: 'Cheapest to get' }, { value: 'bill', label: 'Lowest monthly bill' }, { value: 'soon', label: 'Soonest to arrive' }, { value: 'range', label: 'Range, longest first' }]} />
       <${TextField} small=${true} label="Find" value=${f.q} onInput=${(v) => setF({ ...f, q: v })} placeholder="type or maker" />
       <${Toggle} label="Only types I know" checked=${f.known} onChange=${(v) => setF({ ...f, known: v })} tip=${tip('Only types I know', 'Types you already fly and their sisters: no new family to train and stock spares for.')} />
+      <div class="shop-more">
+        <${Toggle} label="What I can afford" checked=${f.pay} onChange=${(v) => setF({ ...f, pay: v })} tip=${tip('What I can afford', 'Hides types where every way of getting one takes more up front than your cash and unused credit line.', { note: 'Up-front cash only: open a type to see the monthly bill each way adds.' })} />
+        <${Toggle} label="Quiet only" checked=${f.quiet} onChange=${(v) => setF({ ...f, quiet: v })} tip=${gloss('stage3', { note: 'Hides the noisy Stage 2 types, which need a hush kit or must go by the noise deadline.' })} />
+        <${Toggle} label="Two-pilot cockpit" checked=${f.two} onChange=${(v) => setF({ ...f, two: v })} tip=${tip('Two-pilot cockpit', 'Hides types that carry a flight engineer as well: they cost about 38% more in cockpit crew for every hour flown.')} />
+      </div>
     <//>
-    <div class="row mb-2"><span class="muted small">${plural('type', shown.length)} on offer in ${g.year}${filtered ? html` · <button type="button" class="linkbtn" onClick=${() => setF({ ...f, route: null, seats: 'any', how: 'any', known: false, q: '' })}>show all ${rows.length}</button>` : ''}</span></div>
+    <div class="row mb-2"><span class="muted small">${plural('type', shown.length)} on offer in ${g.year}${filtered ? html` · <button type="button" class="linkbtn" onClick=${() => setF({ ...f, route: null, seats: 'any', how: 'any', known: false, pay: false, quiet: false, two: false, q: '' })}>show all ${rows.length}</button>` : ''}</span></div>
     ${shown.length === 0 ? html`<${Panel}><${EmptyState} glyph="✈" title="Nothing matches" text=${route ? `No type on offer can fly ${apCode(route.a)}–${apCode(route.b)} with those choices.` : 'No type on offer matches those choices.'} /><//>`
     : html`<div class="shop-grid">${shown.map((x) => html`<a key=${x.id} class="shop-card" href=${href('fleet', 'market', 'type', x.id)}>
         <div class="shop-top"><${PlaneIcon} model=${x.id} width=${78} /><div class="grow"><div class="strong">${x.m.name}</div>
           <div class="muted xs">${num(x.m.seats)} seats · flies ${num(reachMi(x.m))} mi · ${x.m.cat === 'WB' ? 'widebody' : 'narrowbody'}</div></div></div>
         <div class="shop-badges"><${RelBadge} x=${x} P=${P} />${noiseBadge(x.m)}${crewBadge(x.m)}${x.cat?.launch ? html`<${Badge} kind="accent" tip=${tip('Not flying yet', `First deliveries in ${x.m.from}. Launch customers pay less.`)}>arrives ${x.m.from}<//>` : null}</div>
         <div class="shop-cost small">${costLine(x, stage)}</div>
+        ${f.sort === 'bill' && x.bill != null ? html`<div class="small muted">Lowest monthly bill: <b class="num">${money(x.bill)}</b> (rent or loan payment)</div>` : ''}${f.sort === 'soon' ? html`<div class="small muted">Soonest: <b>${x.arrive <= 1 ? 'when offers are decided' : x.arrive >= 999 ? 'not available' : `about ${plural('month', x.arrive)}`}</b></div>` : ''}${f.pay && x.upfront != null ? html`<div class="small muted">Least cash up front: <b class="num">${money(x.upfront)}</b></div>` : ''}
         <dl class="dl shop-ways">
           <dt>New</dt><dd>${x.cat ? html`${money(x.newP)} <span class="muted">· ${dateShort(g.t + x.cat.lead)}</span>` : html`<span class="muted">${x.m.to < g.year ? 'out of production' : 'not offered'}</span>`}</dd>
           <dt>Used</dt><dd>${x.used.length ? html`${num(x.used.length)} from ${money(x.usedMin)}` : html`<span class="muted">none listed</span>`}</dd>
@@ -387,7 +402,7 @@ export function ShopTab({ store, args = [], kit }) {
   const st = store.game, me = store.me, mk = st.market || {};
   const a0 = args[0];
   const view = a0 === 'type' ? 'type' : a0 === 'sell' ? 'sell' : a0 === 'deals' || a0 === 'standing' ? 'deals' : a0 === 'orders' ? 'orders' : 'buy';
-  const [f, setF] = useState({ route: null, seats: 'any', how: a0 === 'used' ? 'now' : a0 === 'new' ? 'new' : 'any', sort: 'seats', known: false, q: '' });
+  const [f, setF] = useState({ route: null, seats: 'any', how: a0 === 'used' ? 'now' : a0 === 'new' ? 'new' : 'any', sort: 'seats', known: false, pay: false, quiet: false, two: false, q: '' });
   const route = (me.routes || []).find((r) => r.id === f.route) || null;
   // costs are worked out for the chosen route, else for your typical one
   const typical = useMemo(() => { const ds = (me.routes || []).map((r) => r.d || 0).filter((d) => d > 0).sort((x, y) => x - y); return ds.length ? Math.round(ds[Math.floor(ds.length / 2)] / 50) * 50 || 50 : 800; }, [me.routes]);
