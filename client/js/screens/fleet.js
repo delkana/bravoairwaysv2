@@ -473,7 +473,11 @@ function CabinsTab({ store, model, planeId }) {
 // =====================================================================================================
 // Market: the cost model the shop ranks types with (_shop.js)
 // =====================================================================================================
-function costOf(m, stage, util, fuelPrice, rate, basis, cpi) {
+/**
+ * What one seat costs over one mile on a flight of `stage` statute miles. Running cost is fuel, cockpit crew and maintenance (which
+ * rises with the aircraft's age, as in the engine: econ.js); ownership is the aircraft's price spread over the flights it makes.
+ */
+function costOf(m, stage, util, fuelPrice, rate, basis, cpi, age = 0, maintPerHr = 880) {
   const bh = (stage * NM_PER_MI) / m.speed + 0.45;
   const inRange = stage * NM_PER_MI * 1.06 <= m.range;
   const seatMi = m.seats * stage;
@@ -481,7 +485,9 @@ function costOf(m, stage, util, fuelPrice, rate, basis, cpi) {
   const flightsMonth = (util / bh) * 30.4;
   const own = (basis * rate) / flightsMonth;
   const crew = m.crew * PILOT_HOUR_2020 * cpi * bh;
-  return { bh, inRange, fuel: fuel / seatMi, own: own / seatMi, crew: crew / seatMi, total: (fuel + own + crew) / seatMi };
+  const ageF = age <= 8 ? 0.8 + 0.025 * age : 1 + 0.025 * (age - 8);
+  const maint = bh * maintPerHr * (m.maint || 1) * ageF * cpi;
+  return { bh, inRange, fuel: fuel / seatMi, own: own / seatMi, crew: crew / seatMi, maint: maint / seatMi, run: (fuel + crew + maint) / seatMi, total: (fuel + own + crew + maint) / seatMi };
 }
 // =====================================================================================================
 // Market: dialogs
