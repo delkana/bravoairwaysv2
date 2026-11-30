@@ -698,3 +698,6 @@ Tabs are **My fleet · Plan ahead · Cabins · Market · Rivals' fleets**.
 - **Cabin it arrives with**: an arrival takes the airline's standard layout for its type. Before the airline has one of
   the type, the type page offers the ready-made layouts free (action `cfg` with a model and no aircraft). A used aircraft
   takes the buyer's standard, whatever its last owner fitted.
+
+The DC-9, MD-80, MD-90 and 717 are one aircraft family (one pilot rating in reality): they share the family overhead and
+cover each other as spares.
