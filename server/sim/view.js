@@ -136,7 +136,7 @@ export function buildView(game, user) {
     used: game.market.used.map((L) => ({ id: L.id, model: L.plane.model, age: Math.round(((t - L.plane.builtT) / 12) * 10) / 10, ask: L.ask, value: Math.round(L.value), checkT: L.plane.checkT, hush: !!L.plane.hush,
       leasable: L.leasable, firmT: L.firmT, expT: L.expT, note: L.note, mine: me ? L.seller === me.id : false, seller: L.seller ? game.airlines.find((a) => a.id === L.seller)?.name : null,
       offers: Object.keys(L.offers || {}).length, myOffer: me ? L.offers?.[me.id] || null : null })),
-    catalogue: W.aircraft.filter((m) => y >= m.from - 3 && y <= m.to).map((m) => ({ id: m.id, launch: y < m.from, lead: leadMonths(game, m, t), price: Math.round(orderPrice(game, m, t, 1, y < m.from)), list: Math.round(newPrice(m, t)), des: Math.round(desirability(game, m, t, true) * 100) / 100 })),
+    catalogue: W.aircraft.filter((m) => !m.convertFrom && y >= m.from - 3 && y <= m.to).map((m) => ({ id: m.id, launch: y < m.from, lead: leadMonths(game, m, t), price: Math.round(orderPrice(game, m, t, 1, y < m.from)), list: Math.round(newPrice(m, t)), des: Math.round(desirability(game, m, t, true) * 100) / 100 })),
     lessorCap: lessorCap(t), leaseRate: me ? leaseRate(game, me, t) : null,
   };
   out.docket = { nextT: game.docket.nextT, lots: game.docket.lots.map((l) => ({ id: l.id, kind: l.kind, ap: l.ap, flag: l.flag, alliance: l.alliance, qty: l.qty, appraised: Math.round(l.appraised), reserve: Math.round(l.reserve), reverse: !!l.reverse, title: l.title, terms: l.terms, closeT: l.closeT, myBid: me ? l.bids[me.id] || null : null })), results: game.docket.results.slice(0, 30) };

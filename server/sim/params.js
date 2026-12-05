@@ -117,7 +117,7 @@ export const P = {
   service: [null, { pax: 1.2, hr: 0.6 }, { pax: 2.6, hr: 1.6 }, { pax: 4.2, hr: 3.0 }, { pax: 6.5, hr: 5.0 }, { pax: 9.5, hr: 8.0 }],
   overheadPct: 0.075, overheadFixed: 480e3, canadaFuel: 1.12,
   salesPct: [0.085, 0.03], salesYears: [1981, 2012], // reservations, ticket offices and advertising as a share of revenue, falling with the internet
-  familyFixed: 120e3,
+  familyFixed: 300e3,
   maintProg: {
     lean: { cost: 0.86, reliab: -0.03, incident: 2.4, resale: 0.93, label: 'Lean' },
     std: { cost: 1.0, reliab: 0, incident: 1.0, resale: 1.0, label: 'Standard' },

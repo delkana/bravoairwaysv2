@@ -7,7 +7,7 @@ import { computeOps, syncRoutes, isConstrained, isRegModel, stationRank, gatePoo
 import { eventsAt } from './events.js';
 import { foundAirline, draftNetwork, grantFounding, airlineIdent, cleanLivery, seedRoi } from './state.js';
 import { addRoundTrip, removeRoundTrip, clearPairFromTails, clearTail, hasChain, chainProblem, legsOf, toUtc, defaultBanks, alignToBanks, clearHolds, pairKey, dayCount } from './sched.js';
-import { placeOrder, takeLoan, disposePlane, saleLeaseback, hushkit, addListing, nid, lessorCap } from './market.js';
+import { placeOrder, takeLoan, disposePlane, saleLeaseback, hushkit, convert, addListing, nid, lessorCap } from './market.js';
 import { aircraftValue, newPrice, totalDebt, creditSpread, loanPayment } from './econ.js';
 import { checkCfg, resolveCfg, cabinPresets } from './cabins.js';
 import { setPolicyValue, LIMITS, IFE, hasLounge } from './policy.js';
@@ -486,6 +486,7 @@ function applyActionInner(game, air, user, a) {
     case 'slb': { let cash = 0, n = 0, err = null; for (const p of planes(a.planeIds)) { const r = saleLeaseback(game, air, p, t); if (r.ok) { cash += r.cash; n++; } else err = r.error; } if (!n) return fail(err || 'Select owned aircraft.'); log(`Sale-leaseback of ${n} aircraft.`); return done(`Sold and leased back ${n} aircraft for ${money(cash)}.`); }
     case 'flag': { for (const p of planes(a.planeIds)) { if (a.retireAtCheck != null) p.retireAtCheck = !!a.retireAtCheck; if (a.returnAtEnd != null) p.returnAtEnd = !!a.returnAtEnd; } return done('Updated.'); }
     case 'hushkit': { let n = 0, cost = 0, err = null; for (const p of planes(a.planeIds)) { const r = hushkit(game, air, p, t); if (r.ok) { n++; cost += r.cost; } else err = r.error; } return n ? done(`Hush-kitted ${n} aircraft for ${money(cost)}.`) : fail(err || 'Nothing to hush-kit.'); }
+    case 'convert': { let n = 0, cost = 0, err = null, name = ''; for (const p of planes(a.planeIds)) { const r = convert(game, air, p, t); if (r.ok) { n++; cost += r.cost; name = r.to.name; } else err = r.error; } if (n) { afterSchedule(game, air); log(`Converted ${n} aircraft to ${name}.`); } return n ? done(`${n} aircraft re-engined as ${name} for ${money(cost)}.`) : fail(err || 'Nothing to convert.'); }
     case 'cfg': {
       const y = yearOf(t), gen = air.pol.premiumGen || 1;
       const ps = a.planeIds ? planes(a.planeIds) : air.fleet.filter((p) => p.model === a.model);

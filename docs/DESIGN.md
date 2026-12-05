@@ -294,7 +294,7 @@ uniform-price with a reserve and a phantom industry bidder on slots and rights.
   lessor quota 4 per airline in 1981, +2 a year, open from 1990; **lessor order-book** new
   aircraft from 1988 (7–9 months, rent +8%); sale-leaseback at 90% (counts against the quota).
   Refinancing against unencumbered aircraft at 60% of appraisal, 2% fee. Idle cash earns base −4.5%.
-- Each **family** beyond the first costs $120K/month; under five aircraft a family pays +25%
+- Each **family** beyond the first costs $300K/month (2020 dollars); under five aircraft a family pays +25%
   maintenance.
 
 ### 7.1 Cabins — seat maps
@@ -702,3 +702,18 @@ Tabs are **My fleet · Plan ahead · Cabins · Market · Rivals' fleets**.
 
 The DC-9, MD-80, MD-90 and 717 are one aircraft family (one pilot rating in reality): they share the family overhead and
 cover each other as spares.
+
+### 15.11 Market accuracy, comparisons and regional flying in Fleet
+
+- **Per-seat costs** are worked out at the airline's own layout for a type it flies, otherwise at one common density
+  (83% of the floor's maximum for narrowbodies, 75% for widebodies), so long-range variants are not marked down for the
+  roomier cabin their brochure assumes. Cockpit pay follows the engine: it rises with aircraft size.
+- The used list has **All told**: asking price plus a hush kit (noisy types without one) plus a heavy check due within a year.
+- **Side by side**: tick up to four cards for one table of seats, range, cost, price, cash up front, monthly bill and warnings.
+- **Find a replacement** on a type in My fleet opens the market at types of 80–150% of its seats that can fly its longest flight.
+- **Sell or hand back** shows why an aircraft is a candidate: idle, check due, lease ending, old, noisy, costly to run.
+- **Regional partner flying** is listed on My fleet: type of the day per seat class, routes, weekly round trips and the
+  aircraft that flying keeps busy. It is still managed per route on the Routes screen.
+- Data: the 747-100 is Stage 3; the One-Eleven can take a hush kit; Embraer 170 and 175 added; the DC-8-71 is no longer
+  built new but is a conversion of an owned DC-8-61 (action `convert`, 42% of its new price), 1982–88.
+- An extra aircraft family costs $300K a month (2020 dollars), up from $120K.

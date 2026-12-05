@@ -11,7 +11,6 @@ import { ShopTab } from './_shop.js';
 
 const TABS = ['aircraft', 'profile', 'cabins', 'market', 'all'];
 const KG_PER_GAL = 3.04;          // jet fuel, kg per US gallon
-const PILOT_HOUR_2020 = 400;      // assumption for the comparison chart: cost of one pilot per block hour, 2020 dollars
 const newPrice = (m, cpi) => (m?.price || 0) * 1e6 * cpi;
 const leaseAdj = (term) => (term <= 36 ? 1.1 : term >= 96 ? 0.92 : 1); // short leases cost more per month, long ones less
 // ---- figures the tooltips quote (the engine's own factors from /api/static params, with its defaults for an older server)
@@ -157,6 +156,37 @@ function PlaneDetail({ store, p }) {
   <//>`;
 }
 
+/**
+ * The regional partner's flying, shown with the fleet: these aircraft are not bought or scheduled tail by tail — each route carries a
+ * number of weekly round trips in a seat class, flown by the partner (or your own subsidiary) in the type of the day.
+ */
+function RegionalPanel({ store }) {
+  const st = store.game, me = store.me, g = st.game;
+  const rows = useMemo(() => {
+    const types = store.staticData?.regional || [], y = g.year, m = new Map();
+    const typeOf = (cls) => types.filter((r) => r.cls === cls && y >= r.from && y <= r.to).sort((a, b) => b.from - a.from || (b.jet ? 1 : 0) - (a.jet ? 1 : 0))[0] || null;
+    for (const r of me.routes || []) for (const ln of r.reg || []) {
+      const cls = Number(String(ln.model).slice(1)), ty = typeOf(cls), e = m.get(cls) || m.set(cls, { id: cls, cls, ty, routes: 0, trips: 0, bh: 0, far: 0 }).get(cls);
+      e.routes++; e.trips += ln.freq || 0; e.far = Math.max(e.far, r.d || 0);
+      e.bh += (ln.freq || 0) * 2 * (ty?.speed ? ((r.d || 0) * NM_PER_MI) / ty.speed + 0.45 : (r.d || 0) / 300 + 0.4);
+    }
+    return [...m.values()].map((e) => ({ ...e, planes: Math.max(1, Math.ceil(e.bh / (8 * 7))) })).sort((a, b) => a.cls - b.cls);
+  }, [me.routes, g.year]);
+  if (!rows.length) return null;
+  const owned = !!me.pol?.regionalOwned, last = me.fin?.length ? me.fin[me.fin.length - 1] : null;
+  return html`<${Panel} class="c12" flush=${true} title="Regional partner flying" sub=${`${owned ? 'Your own regional subsidiary' : 'A contract regional carrier'} · about ${plural('aircraft', sum(rows, (r) => r.planes), 'aircraft')}${last?.regional ? ` · ${money(last.regional)} last month` : ''}`}
+    tip=${tip('Regional partner flying', 'Small aircraft flown under your name by a regional carrier. You do not buy or schedule them one by one: you set how many round trips a week each route gets, and pay by the hour flown.', ['They use', 'your gates, half a gate each'], ['Flown by', owned ? 'your own subsidiary' : 'a contract carrier'], { note: 'The aircraft type is the partner’s choice and changes with the years.' })}
+    actions=${html`<${Btn} small=${true} onClick=${() => go('routes')} tip="Add or change regional flights route by route">Manage on Routes<//><${Btn} small=${true} kind="ghost" onClick=${() => go('commercial')} tip="Own the regional carrier or contract it">${owned ? 'Subsidiary' : 'Contract'} →<//>`}>
+    <${DataTable} rows=${rows} sortable=${false} columns=${[
+      { key: 'ty', label: 'Type', render: (r) => html`<b>${r.ty?.name || `${r.cls}-seat regional`}</b><div class="muted xs">${r.ty ? `${num(r.ty.seats)} seats · ${r.ty.jet ? 'jet' : 'turboprop'}` : `${r.cls} seats`}</div>` },
+      { key: 'planes', label: 'About', align: 'right', render: (r) => plural('aircraft', r.planes, 'aircraft'), tip: 'How many aircraft this much flying keeps busy, at about eight hours a day each' },
+      { key: 'routes', label: 'Routes', align: 'right', format: (v) => num(v) },
+      { key: 'trips', label: 'Round trips a week', align: 'right', format: (v) => num(v) },
+      { key: 'far', label: 'Longest flight', align: 'right', format: (v) => `${num(v)} mi` },
+    ]} />
+  <//>`;
+}
+
 function AircraftTab({ store, planeId }) {
   const st = store.game, me = store.me, g = st.game, cpi = st.world?.cpi || 1, P = store.staticData?.params || {};
   const [listing, setListing] = useState(null);
@@ -216,6 +246,10 @@ function AircraftTab({ store, planeId }) {
       <${Btn} small=${true} disabled=${!hush.length}
         tip=${hush.length ? tip(`Fit hush kits to ${n(hush)}`, 'Makes Stage 2 aircraft legal to fly after the Stage 3 noise deadline, and lifts their resale value.', ['Cost', money(hushCost)], ['Per aircraft', `${pct(P.hushkitPct || 0)} of the type’s new price`], { note: 'Paid at once from cash or the credit line. Cannot be undone; the aircraft stay in service.' }) : why(stage2 ? 'The selected Stage 2 aircraft already have a hush kit, or no kit exists for their type.' : 'None of the selected aircraft is a Stage 2 type: they need no hush kit.')}
         onClick=${() => act({ type: 'hushkit', planeIds: hush.map((p) => p.id) }, clear, { title: `Hush-kit ${plural('aircraft', hush.length, 'aircraft')}?`, text: `Costs ${money(hushCost)}. Stage 2 aircraft cannot fly after the noise deadline without one.`, confirmLabel: 'Fit hush kits' })}>Hush-kit<//>
+      ${(() => { const y = g.year, conv = rows.map((p) => ({ p, to: (store.staticData?.aircraft || []).find((m) => m.convertFrom === p.model && y >= m.from && y <= m.to + 2) })).filter((x) => x.to && x.p.own === 'own');
+        if (!conv.length) return null; const to = conv[0].to, cost = sum(conv, (x) => newPrice(x.to, cpi) * 0.42);
+        return html`<${Btn} small=${true} tip=${tip(`Re-engine as ${to.name}`, 'New engines on the same airframe: quiet enough for the noise rules and about a fifth less fuel. The aircraft keeps its cabin, timetable and age.', ['Aircraft', num(conv.length)], ['Cost', money(cost)], { note: 'Paid at once. Cannot be undone.' })}
+          onClick=${() => act({ type: 'convert', planeIds: conv.map((x) => x.p.id) }, clear, { title: `Re-engine ${plural('aircraft', conv.length, 'aircraft')} as ${to.name}?`, text: `Costs ${money(cost)}, paid now. They keep flying their timetables with new engines.`, confirmLabel: 'Re-engine' })}>Re-engine<//>`; })()}
       <${MenuBtn} small=${true} label="Flags ▾" tip=${tip('Flags', 'Standing instructions for the selected aircraft: what happens at their next heavy check and at the end of their lease.', { note: 'Free. Change them back at any time before the date arrives.' })} items=${[
         { label: 'Sell or return at the next heavy check', tip: tip('Out at the check', 'When the heavy check falls due the aircraft is sold to a dealer (owned) or returned (leased) instead of paying for the check.', ['Check costs avoided', money(sum(rows, (p) => p.checkCost || 0))], { note: 'Its timetable stops then unless another aircraft takes it over.' }), onClick: () => act({ type: 'flag', planeIds: ids, retireAtCheck: true }, clear) },
         { label: 'Keep through the heavy check', tip: tip('Keep through the check', 'The default: the check is paid, the aircraft is out for a month and then flies on.', ['Check costs', money(sum(rows, (p) => p.checkCost || 0))]), onClick: () => act({ type: 'flag', planeIds: ids, retireAtCheck: false }, clear) },
@@ -296,7 +330,7 @@ function AircraftTab({ store, planeId }) {
   const colByKey = Object.fromEntries(allCols.map((c) => [c.key, c]));
   const cols = (more ? ['reg', 'model', 'age', 'status', 'base', 'blockDay', 'fpd', 'own', 'value', 'checkT', 'seats', 'flags'] : ['reg', 'model', 'age', 'status', 'base', 'blockDay']).filter((k) => !(grouped && k === 'model')).map((k) => colByKey[k]);
   const groupHead = (model, rows) => { const e = byModel.find((x) => x.model === model), m = aircraft(model);
-    return html`<span class="fl-group"><${MyPlane} model=${model} width=${52} /><b>${m?.name || model}</b><span class="muted">${plural('aircraft', rows.length, 'aircraft')}${e && rows.length !== e.n ? ` of ${num(e.n)}` : ''} · average age ${num(sum(rows, (p) => p.age) / rows.length, 1)} · ${num(rows.filter((p) => p.chain?.length && !p.problem).length)} flying · ${num(rows.filter(isIdle).length)} idle</span>${e?.noSpare ? html`<${Badge} kind="warn">no spare<//>` : ''}</span>`; };
+    return html`<span class="fl-group"><${MyPlane} model=${model} width=${52} /><b>${m?.name || model}</b><span class="muted">${plural('aircraft', rows.length, 'aircraft')}${e && rows.length !== e.n ? ` of ${num(e.n)}` : ''} · average age ${num(sum(rows, (p) => p.age) / rows.length, 1)} · ${num(rows.filter((p) => p.chain?.length && !p.problem).length)} flying · ${num(rows.filter(isIdle).length)} idle</span>${e?.noSpare ? html`<${Badge} kind="warn">no spare<//>` : ''}<a class="linkcode xs" href=${href('fleet', 'market', 'replace', model)} onClick=${(ev) => ev.stopPropagation()} data-tip="Opens the market showing only types of about this size that can fly the same routes">Find a replacement →</a></span>`; };
   // what needs the player, in plain words, each with its way out
   const attnN = (id) => ATTN.find((a) => a.id === id)?.n || 0;
   const showOnly = (id) => { setFilt(id); setTimeout(() => document.querySelector('.fl-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
@@ -346,6 +380,7 @@ function AircraftTab({ store, planeId }) {
             { key: 'age', label: 'Average age', align: 'right', format: (v) => (v == null ? '' : `${num(v, 1)} y`), tip: gloss('age', { note: 'The Plan ahead tab shows what the coming years bring.' }) },
           ]} />
       <//>
+      <${RegionalPanel} store=${store} />
       <${Panel} class="c12" flush=${true} title="Aircraft" sub=${shownPlanes.length === fleet.length ? 'Tick aircraft to sell, return, refinance or flag them' : `${num(shownPlanes.length)} of ${num(fleet.length)} shown`} tip=${tip('Aircraft', 'One row per aircraft, grouped by type. Tick rows (or a whole type) to act on several at once: the action bar appears above the table and each button states what it pays or costs for the ticked aircraft.', { note: 'Click a row for that aircraft’s timetable, dates and values.' })}
         actions=${html`<${Btn} small=${true} tip="Used aircraft for sale or lease, new aircraft to order, and your standing buy orders" tipPos="left" onClick=${() => go('fleet', 'market')}>Aircraft market<//>`}>
         <div class="fl-bar">
@@ -478,16 +513,17 @@ function CabinsTab({ store, model, planeId }) {
  * What one seat costs over one mile on a flight of `stage` statute miles. Running cost is fuel, cockpit crew and maintenance (which
  * rises with the aircraft's age, as in the engine: econ.js); ownership is the aircraft's price spread over the flights it makes.
  */
-function costOf(m, stage, util, fuelPrice, rate, basis, cpi, age = 0, maintPerHr = 880) {
+function costOf(m, stage, util, fuelPrice, rate, basis, cpi, age = 0, K = {}) {
   const bh = (stage * NM_PER_MI) / m.speed + 0.45;
   const inRange = stage * NM_PER_MI * 1.06 <= m.range;
   const seatMi = m.seats * stage;
   const fuel = ((m.fuel * bh) / KG_PER_GAL) * fuelPrice;
   const flightsMonth = (util / bh) * 30.4;
   const own = (basis * rate) / flightsMonth;
-  const crew = m.crew * PILOT_HOUR_2020 * cpi * bh;
+  // cockpit pay rises with the size of the aircraft, as in the engine (m.seats0: the type's standard seat count when m.seats is your own layout)
+  const crew = ((K.cockpitBase ?? 440) + (K.cockpitPerSeat ?? 2.9) * (m.seats0 ?? m.seats)) * (m.crew === 3 ? K.cockpit3 ?? 1.38 : 1) * cpi * bh;
   const ageF = age <= 8 ? 0.8 + 0.025 * age : 1 + 0.025 * (age - 8);
-  const maint = bh * maintPerHr * (m.maint || 1) * ageF * cpi;
+  const maint = bh * (K.maintPerHr ?? 880) * (m.maint || 1) * ageF * cpi;
   return { bh, inRange, fuel: fuel / seatMi, own: own / seatMi, crew: crew / seatMi, maint: maint / seatMi, run: (fuel + crew + maint) / seatMi, total: (fuel + own + crew + maint) / seatMi };
 }
 // =====================================================================================================

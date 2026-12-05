@@ -695,3 +695,10 @@ a.airline-tag.linkcode:hover .ellipsis { text-decoration: underline; }
 .fl-todo li .grow { flex: 1 1 320px; min-width: 0; }
 
 .shop-more { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+
+/* ---- the shop card is a box holding a link and a compare tick ---- */
+.shop-card { padding: 0; gap: 0; }
+.shop-card.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.shop-link { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3) var(--sp-2); color: inherit; text-decoration: none; flex: 1 1 auto; min-width: 0; }
+.shop-cmp { padding: 0 var(--sp-3) var(--sp-2); color: var(--muted); }
+.fl-group .linkcode { margin-left: var(--sp-3); }

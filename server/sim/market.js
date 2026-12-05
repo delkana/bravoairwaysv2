@@ -87,7 +87,7 @@ export const lessorCap = (t) => { const y = yearOf(t); return y >= 1990 ? 99 : 4
 /** catalogue of new types orderable at t */
 export function orderCatalogue(game, t) {
   const y = yearOf(t);
-  return W.aircraft.filter((m) => y >= m.from - 3 && y <= m.to).map((m) => ({ id: m.id, launch: y < m.from, lead: leadMonths(game, m, t) }));
+  return W.aircraft.filter((m) => !m.convertFrom && y >= m.from - 3 && y <= m.to).map((m) => ({ id: m.id, launch: y < m.from, lead: leadMonths(game, m, t) }));
 }
 export function leadMonths(game, m, t) {
   const y = yearOf(t);
@@ -104,6 +104,7 @@ export function leadMonths(game, m, t) {
 export function placeOrder(game, air, modelId, qty, finance, t) {
   const m = ac(modelId); const y = yearOf(t);
   if (!m || y < m.from - 3 || y > m.to) return { ok: false, error: 'That type cannot be ordered now.' };
+  if (m.convertFrom) return { ok: false, error: `The ${m.name} is not built new: it is a conversion of the ${ac(m.convertFrom).name}.` };
   qty = Math.floor(Number(qty)); if (!Number.isFinite(qty) || qty < 1) return { ok: false, error: 'Enter how many aircraft to order.' };
   qty = clamp(qty, 1, 60);
   if (air.bankrupt && t < air.bankrupt.untilT) return { ok: false, error: 'No new-aircraft orders while in bankruptcy protection.' };
@@ -289,6 +290,22 @@ export function runStandingOrders(game, air, t) {
       open--;
     }
   }
+}
+
+/** the type an aircraft can be converted to this year (the DC-8-61's CFM56 re-engine into the DC-8-71), or null */
+export function conversionOf(plane, t) { const y = yearOf(t); return W.aircraft.find((m) => m.convertFrom === plane.model && y >= m.from && y <= m.to + 2) || null; }
+export const CONVERT_PCT = 0.42; // of the converted type's new price: new engines and nacelles, the airframe is kept
+/** re-engine an aircraft into its converted type: same airframe, cabin, timetable and age */
+export function convert(game, air, plane, t) {
+  const to = conversionOf(plane, t);
+  if (!to) return { ok: false, error: `No conversion is offered for the ${ac(plane.model).name} now.` };
+  if (plane.own !== 'own') return { ok: false, error: 'Only aircraft you own can be converted: a leased one belongs to its lessor.' };
+  const cost = newPrice(to, t) * CONVERT_PCT;
+  if (air.cash + (air.revolver.limit - air.revolver.drawn) < cost) return { ok: false, error: 'Not enough cash.' };
+  air.cash -= cost; air.fin.oneTime = (air.fin.oneTime || 0) + cost; plane.book = (plane.book || 0) + cost;
+  plane.model = to.id; plane.hush = false;
+  if (!air.cfg[to.id]) air.cfg[to.id] = air.cfg[to.convertFrom] || (air.archetype === 'startup' ? 'dense' : 'std');
+  return { ok: true, cost, to };
 }
 
 export function hushkit(game, air, plane, t) {
