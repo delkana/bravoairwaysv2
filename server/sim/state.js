@@ -101,6 +101,20 @@ export function airlineIdent(game, name, code, icaoIn, callsignIn, self = null) 
   return { icao, callsign };
 }
 
+const HEX6 = /^#[0-9a-fA-F]{6}$/, LIVERY_ID = /^[a-z0-9]{1,12}$/;
+/**
+ * The livery beyond the base colour: { pat (tail design), sym (tail symbol), body (fuselage paint), c2 (trim colour), c3 (symbol and lettering colour), tag (false = no code on the fin) }.
+ * The designs are the client's: the server keeps well-formed ids and colours and drops the rest. Fields left out are drawn from the airline's code, as every fin was before.
+ */
+export function cleanLivery(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {};
+  for (const k of ['pat', 'sym', 'body']) if (typeof o[k] === 'string' && LIVERY_ID.test(o[k])) out[k] = o[k];
+  for (const k of ['c2', 'c3']) if (typeof o[k] === 'string' && HEX6.test(o[k])) out[k] = o[k].toLowerCase();
+  if (o.tag === false) out.tag = false;
+  return Object.keys(out).length ? out : null;
+}
+
 /** how well a city carries a full-service trunk carrier: the 1981 size of its market, weighted to business travel (shown to founders: a trunk in a small or holiday market loses money) */
 export function trunkFit(home) {
   const m = W.metros[home.metroIdx];
@@ -144,7 +158,7 @@ export function foundAirline(game, user, o) {
   const fleetScale = flagScale;
   const scale = cpi(t) / cpi(0);
   const air = {
-    id: nid(game, 'a'), name, code, icao: ident.icao, callsign: ident.callsign, color: /^#[0-9a-fA-F]{6}$/.test(o.color || '') ? o.color : '#2a78d6', ctry, home: home.id, archetype: arch, preset: preset.id, foundedT: t,
+    id: nid(game, 'a'), name, code, icao: ident.icao, callsign: ident.callsign, color: HEX6.test(o.color || '') ? o.color : '#2a78d6', livery: cleanLivery(o.livery), ctry, home: home.id, archetype: arch, preset: preset.id, foundedT: t,
     members: [{ user: user.id, name: user.name, role: 'owner' }], invite: Math.random().toString(36).slice(2, 8).toUpperCase(),
     cash: 0, revolver: { limit: 0, drawn: 0, base: 0 }, loans: [], deposits: 0,
     shares: { total: 1e6, founders: 1e6 }, issuedThisYear: 0,

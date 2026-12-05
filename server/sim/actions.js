@@ -5,7 +5,7 @@ import { clamp, yearOf, money, fmtT, ymToT } from './util.js';
 import { routeLegal, aircraftFits, slotControlled, allianceList, fareBounds } from './rules.js';
 import { computeOps, syncRoutes, isConstrained, isRegModel, stationRank, gatePool } from './ops.js';
 import { eventsAt } from './events.js';
-import { foundAirline, draftNetwork, grantFounding, airlineIdent, seedRoi } from './state.js';
+import { foundAirline, draftNetwork, grantFounding, airlineIdent, cleanLivery, seedRoi } from './state.js';
 import { addRoundTrip, removeRoundTrip, clearPairFromTails, clearTail, hasChain, chainProblem, legsOf, toUtc, defaultBanks, alignToBanks, clearHolds, pairKey, dayCount } from './sched.js';
 import { placeOrder, takeLoan, disposePlane, saleLeaseback, hushkit, addListing, nid, lessorCap } from './market.js';
 import { aircraftValue, newPrice, totalDebt, creditSpread, loanPayment } from './econ.js';
@@ -629,11 +629,12 @@ function applyActionInner(game, air, user, a) {
       air.alliance = null; air.allianceLock = t + 12; log(`Left ${al?.name}.`); return done(`Left ${al?.name}; exit fee ${money(fee)}.`);
     }
     // ---------------- housekeeping ----------------
-    case 'identity': { // ICAO designator and radio callsign
+    case 'identity': { // ICAO designator, radio callsign, and the livery (base colour, tail design and symbol, trim, fuselage paint)
       if (role !== 'owner') return fail('Only the owner can change the airline\'s identity.');
       let id; try { id = airlineIdent(game, air.name, air.code, a.icao || air.icao, a.callsign || air.callsign, air); } catch (e) { return fail(e.message); }
       if (a.icao && id.icao !== String(a.icao).toUpperCase()) return fail('The ICAO code must be three letters.');
       air.icao = id.icao; air.callsign = id.callsign; if (/^#[0-9a-fA-F]{6}$/.test(a.color || '')) air.color = a.color;
+      if (a.livery !== undefined) air.livery = cleanLivery(a.livery); // sent whole: null puts the fin back to the one the code gives
       return done(`Identity updated: ${air.code} / ${air.icao} "${air.callsign}".`);
     }
     case 'notify': { // a private Discord webhook for this airline: pinged when something needs its managers

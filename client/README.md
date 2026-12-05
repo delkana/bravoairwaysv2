@@ -142,7 +142,7 @@ Layout and text
   `CodeToggle { small, tipPos }` (the segmented "IATA | ICAO" switch)
 - `Tooltip { text, pos }` — or put `data-tip="…"` (and `data-tip-pos="top"|"left"|"right"`) on your own element. See **Tooltips** below: one mechanism for the whole app.
 - `Info { tip }` — a small ⓘ that explains the thing beside it (hover or keyboard focus). `Panel`, `Field`, `TextField`, `NumberField`, `SliderField`, `Select`, `AirportPicker` and `AircraftPicker` take `tip` and place one beside their title / label.
-- `TailFin { airline | color + code, size }` — the airline's generated livery badge (a fin in its colour, one of five stripe motifs fixed by its 2-character code, the code itself from 26px up). `AirlineTag` shows it; `airlineTip(airline)` is the profile tooltip (identity, hubs, size, index, trophies, milestones).
+- `TailFin { airline | color + code, livery, size }` — the airline's livery badge: a fin in its base colour with its tail design, tail symbol and (from 26px up) its code. The livery is `airline.color` plus `airline.livery { pat, sym, c2, c3, tag, body }`; anything not chosen falls back to the fin the 2-character code gives (`liveryOf(airline, overrides)` resolves it). `LiveryPlane { airline | color + code, livery, model | cls, width }` (gfx.js) paints an aircraft in it; `MyPlane { model, width }` (gfx.js) is the same for your own airline, used wherever an aircraft you own or have on order is shown: the Fleet screens, the Schedule timeline's rows and the Network timetable editor (the market and the type catalogue keep the plain `PlaneIcon`); `LiveryDesigner { value, onChange, code, name, model }` (gfx.js) edits it in the founding wizard and Game › Edit identity, and `liveryPayload(value)` is what goes to the server. `AirlineTag` shows it; `airlineTip(airline)` is the profile tooltip (identity, hubs, size, index, trophies, milestones).
 - `Countdown { to }` · `Meter { value, max, kind, width }` · `Why { items:[{label, value, note?, total?}], title, label }` — small "why?" popover with a breakdown.
 - `KpiTile { label, value, delta, trend (+1/−1/0), goodWhen: 'up'|'down', sub, spark:[numbers], onClick, tip, right }`
 
@@ -248,7 +248,7 @@ Classes
 - Fleet › Aircraft "Replace aircraft on timetables…" (`SwapDialog` in `screens/fleet.js`): action `fleetSwap { fromModel | planeIds, toModel, dispose, useSpares, preview }`. The dry run is fetched with
   `api.gpost('action', { …, preview: true })` (no toast, no refetch); only Apply goes through `store.act`.
 - Airline identity: `found` takes optional `icao` (3 letters) and `callsign` (the founding wizard shows what the server would generate as placeholders); the owner edits them with action
-  `identity { icao?, callsign?, color? }` (Game › Airline identity). Show an identity with `airlineIdent(airline)`.
+  `identity { icao?, callsign?, color?, livery? }` (Game › Airline identity; `livery` is sent whole). Show an identity with `airlineIdent(airline)`.
 - The Network map ranks airports by a display importance, not by raw `od` (`airportLod` in `screens/network.js`): airports outside the US and Canada only count their North America traffic in `od`, so they are scaled up,
   floored at a medium US hub, and major gateways never fade. `canvas._nsfStats.seen` counts what a frame drew (for checks from the console).
 

@@ -6,7 +6,7 @@ import { api, go, href, local, money, usd, pct, num, hhmm, durMin, dateOf, airpo
 import { cx, Panel, Btn, Badge, Code, Select, NumberField, AirportPicker, EmptyState, Spinner, confirmDialog, tip as tipText, showTip, hideTip, Info, airlineTip } from '../ui.js';
 import { gloss } from '../glossary.js';
 import { draftFlow, undoDraft } from './_draft.js';
-import { PlaneIcon, planeTip, planeClass, PLANE_CLASS } from '../gfx.js';
+import { MyPlane, planeTip, planeClass, PLANE_CLASS } from '../gfx.js';
 import { loadGeo, loadGeoDetail, DAY, pairKey, tzOf, toLocal, toUtc, calcLegs, draftIssue, legFit, absLegs, routeIndex, pairVolumes, daysN, shortModel, STATION_LABEL, stationsByDeps, defaultBase, cssVars, rgbOf, mixRgb, rgba, TimeInput, DayBar, useLoad, useCss, dayMark, turnMinutes } from './_nsf.js';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -1015,7 +1015,7 @@ function TailEditor({ store, p, draft, dirty, setDraft, dropDraft, routes }) {
   const th = (label, text, cls) => html`<th class=${cx(cls, 'has-tip')} title=${text}><span class="th-l">${label}</span></th>`;
   return html`<div class="nsf-editor" onClick=${(e) => e.stopPropagation()}>
     <div class="nsf-ed-head">
-      <${PlaneIcon} model=${p.model} width=${72} tip=${planeTip(p.model)} />
+      <${MyPlane} model=${p.model} width=${84} tip=${planeTip(p.model)} />
       <div class="grow" style="min-width:0"><div class="strong ellipsis">${m?.name || p.model}</div>
         <div class="xs muted ellipsis">${num(p.age, 1)} years old · ${p.own === 'lease' ? `leased${p.lease?.endT != null ? ` to ${dateOf(p.lease.endT)}` : ''}` : `owned, worth ${money(p.value)}`}${p.checkT != null ? html` · <span class="term" tabindex="0" data-tip=${gloss('heavyCheck', ['This aircraft', dateOf(p.checkT)], p.checkCost && ['Cost', money(p.checkCost)])}>heavy check ${dateOf(p.checkT)}</span>` : ''}</div></div>
     </div>
@@ -1206,7 +1206,7 @@ export default function Network({ store, args }) {
           ${shown.map((p) => { const on = p.id === selTail, legs = on && draft ? calcLegs(me, p.model, draft) : absLegs(p), has = p.chain?.length > 0, unsaved = drafts.current.has(p.id);
             return html`<div key=${p.id} id=${'nsf-tail-' + p.id} class=${cx('nsf-tail', on && 'sel', !has && 'idle')}>
               <button type="button" class="nsf-tail-head" aria-expanded=${String(on)} onClick=${() => pickTail(p.id)}>
-                <span class="l1"><b class="code">${p.reg}</b><span class="nsf-type" data-tip=${tailTip(p, st.game)}><${PlaneIcon} model=${p.model} width=${30} /><span class="ellipsis">${shortModel(p.model)}</span></span>
+                <span class="l1"><b class="code">${p.reg}</b><span class="nsf-type" data-tip=${tailTip(p, st.game)}><${MyPlane} model=${p.model} width=${38} /><span class="ellipsis">${shortModel(p.model)}</span></span>
                   ${p.problem && html`<${Badge} kind="bad" tip=${tipText('Not flying', `This timetable ${p.problem}.`, { note: 'Open the aircraft to fix it; until then none of its flights operate.' })}>not flying<//>`}${unsaved && !on && html`<${Badge} kind="warn" tip="You edited this timetable and have not saved it. Open the aircraft to save or revert.">unsaved<//>`}${p.status !== 'active' && html`<${Badge} kind="warn" tip=${p.status === 'check' ? gloss('heavyCheck') : `Out of service this month: ${p.status}. A spare of the type or a sister type covers its flights if you have one.`}>${p.status}<//>`}
                   <span class="spacer"></span><span class="meta" data-tip=${has ? gloss('util', ['This aircraft', `${num(p.blockDay, 1)} h a day`], ['Flights a day', num(p.legs.length)], ['Days', daysMaskLabel(p.days)], ['Overnights at', apCode(p.base)]) : gloss('spare')}>${has ? html`${p.legs.length} flights · ${num(p.blockDay, 1)} h/day · base <span class="code">${apCode(p.base)}</span>` : 'idle'}</span></span>
                 <${DayBar} legs=${legs} base=${on && draft ? draft.base : p.base} tone=${on ? 'sel' : ''} problem=${!!p.problem} tip=${has ? `${p.reg}’s day from 04:00 to 04:00, ${apCode(on && draft ? draft.base : p.base)} local time: each block is a flight, the gaps are time on the ground.` : undefined} />

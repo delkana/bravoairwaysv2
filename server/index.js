@@ -124,7 +124,7 @@ app.get('/api/admin', auth, adminOnly, (req, res) => {
     return { id: g.id, name: g.name, code: g.code, phase: g.phase, date: fmtT(g.t), t: g.t, over: !!g.over, paused: !!g.paused, started: !!g.started || g.phase !== 'lobby', busy: !!g.busy,
       turnMode: g.settings.turnMode, tickMinutes: g.settings.tickMinutes, lateJoin: !!g.settings.lateJoin, nextTickAt: g.nextTickAt || null, lastTurnMs: g.lastTurnMs || null, updated: g.rev || null,
       host: { id: g.host, name: users[g.host]?.name || '(deleted account)' }, members: (g.members || []).length, online: sockets.get(g.id)?.size || 0, adminIn: (g.members || []).includes(req.user.id) || g.host === req.user.id,
-      airlines: g.airlines.map((a) => ({ id: a.id, name: a.name, code: a.code, color: a.color, ctry: a.ctry, dead: !!a.dead, holiday: !!a.holiday, away: !!a.away, fleet: a.fleet.length, idx: Math.round(a.score?.idx || 0),
+      airlines: g.airlines.map((a) => ({ id: a.id, name: a.name, code: a.code, color: a.color, livery: a.livery || null, ctry: a.ctry, dead: !!a.dead, holiday: !!a.holiday, away: !!a.away, fleet: a.fleet.length, idx: Math.round(a.score?.idx || 0),
         members: a.members.map((m) => ({ user: m.user, name: users[m.user]?.name || m.name, role: m.role })) })) };
   });
   const userRows = Object.values(users).map((u) => ({ id: u.id, name: u.name, created: u.created || null, seen: u.seen || null, admin: adminSource(u), disabled: !!u.disabled, sessions: u.tokens.length, games: roles.get(u.id) || [], you: u.id === req.user.id }));
@@ -224,7 +224,7 @@ app.post('/api/admin/game', auth, adminOnly, async (req, res) => {
 
 // ---------------- lobby ----------------
 const gameSummary = (g, u) => ({ id: g.id, name: g.name, code: g.code, phase: g.phase, date: fmtT(g.t), over: g.over, turnMode: g.settings.turnMode, tickMinutes: g.settings.tickMinutes,
-  airlines: g.airlines.filter((a) => !a.dead).map((a) => ({ name: a.name, code: a.code, color: a.color, members: a.members.map((m) => m.name) })), mine: !!airlineOf(g, u.id) || g.host === u.id, isHost: g.host === u.id });
+  airlines: g.airlines.filter((a) => !a.dead).map((a) => ({ name: a.name, code: a.code, color: a.color, livery: a.livery || null, members: a.members.map((m) => m.name) })), mine: !!airlineOf(g, u.id) || g.host === u.id, isHost: g.host === u.id });
 app.get('/api/games', auth, (req, res) => res.json({ games: [...games.values()].filter((g) => g.host === req.user.id || airlineOf(g, req.user.id) || (g.members || []).includes(req.user.id)).map((g) => gameSummary(g, req.user)) }));
 app.post('/api/games', auth, (req, res) => {
   if ([...games.values()].filter((g) => g.host === req.user.id && !g.over).length >= 6) return res.status(400).json({ error: 'You already host 6 games.' });

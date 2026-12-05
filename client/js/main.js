@@ -7,11 +7,11 @@ import {
 } from './lib.js';
 import {
   cx, Panel, Btn, PillTabs, Field, TextField, NumberField, Select, Toggle, AirportPicker, Badge, Countdown,
-  MenuBtn, EmptyState, Spinner, Overlays, CopyCode, confirmAdvance, airportFacts, CodeToggle, TailFin, airlineTip, tip as tipText,
+  MenuBtn, EmptyState, Spinner, Overlays, CopyCode, confirmAdvance, airportFacts, CodeToggle, TailFin, LIVERY_COLORS, airlineTip, tip as tipText,
 } from './ui.js';
 import { gloss, Term } from './glossary.js';
 import { setSpelling, spellingFor, setProtectedNames, setCodeAliases } from './spell.js';
-import { PlaneIcon, planeTip, eraOf } from './gfx.js';
+import { PlaneIcon, planeTip, eraOf, LiveryDesigner, liveryPayload } from './gfx.js';
 
 /**
  * The screen registry. Each module default-exports a component that receives { store, args, route }.
@@ -238,7 +238,6 @@ function Lobby({ store }) {
 // ---------------------------------------------------------------------------------------------------
 // founding wizard
 // ---------------------------------------------------------------------------------------------------
-const LIVERY = ['#d96b3a', '#2a78d6', '#199e70', '#c98500', '#d55181', '#6250d6', '#e34948', '#0e8f9e', '#7a8a2a', '#8a5a44', '#4d5d7a', '#b0b0a8'];
 /** the words the group uses for the three kinds of airline */
 const ARCH_TAG = { trunk: 'Mainline', local: 'Hybrid', startup: 'Low-cost' };
 const ARCH_NOUN = { trunk: 'trunk carrier', local: 'local-service carrier', startup: 'startup' };
@@ -324,7 +323,7 @@ function Founding({ store }) {
   const [codeTouched, setCodeTouched] = useState(false);
   const [icao, setIcao] = useState('');         // optional: blank = the server generates it from the name
   const [callsign, setCallsign] = useState(''); // optional, likewise
-  const [color, setColor] = useState(LIVERY[(st.airlines?.length || 0) % LIVERY.length]);
+  const [liv, setLiv] = useState(() => ({ color: LIVERY_COLORS[(st.airlines?.length || 0) % LIVERY_COLORS.length] })); // the livery: base colour, and whatever else is chosen in the designer
   const [arch, setArch] = useState(late ? 'startup' : 'trunk');
   const [preset, setPreset] = useState(null);
   const [invite, setInvite] = useState('');
@@ -352,7 +351,7 @@ function Founding({ store }) {
   const ready = home && name.trim().length >= 2 && /^[A-Z0-9]{2}$/.test(code) && !taken && !icaoErr && !callsignErr && chosen;
   const submit = async () => {
     setBusy(true); setError(null);
-    try { await store.found({ name: name.trim(), code, icao: icao || undefined, callsign: callsign.trim() || undefined, ctry, home, archetype: arch, preset: chosen.id, color }); toast(`${name.trim()} is founded. Now build its network.`, 'ok'); go('home'); }
+    try { await store.found({ name: name.trim(), code, icao: icao || undefined, callsign: callsign.trim() || undefined, ctry, home, archetype: arch, preset: chosen.id, color: liv.color, livery: liveryPayload(liv) || undefined }); toast(`${name.trim()} is founded. Now build its network.`, 'ok'); go('home'); }
     catch (e) { setError(e.message); }
     setBusy(false);
   };
@@ -398,18 +397,9 @@ function Founding({ store }) {
         <${TextField} label="Radio callsign" value=${callsign} maxlength="18" mono=${true} onInput=${(v) => setCallsign(v.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 18))}
           placeholder=${name.trim().length >= 2 ? `${suggestCallsign(name.trim())} (from the name)` : 'generated from the name'}
           error=${callsignErr || undefined} hint="Optional, up to 18 characters: what controllers call you. Left blank, it is taken from the name" />
-        <${Field} label="Colour" group=${true} tip=${tipText('Livery colour', 'Your colour on the map, in every chart and on your tail-fin badge. The fin’s stripe pattern is drawn from your code.', { note: 'The owner can change the colour later (Game › Airline identity). The 2-character code is fixed at founding.' })}>
-          <div class="swatches">${LIVERY.map((c) => html`<button type="button" key=${c} class="swatch" style=${{ background: c }} aria-label=${`Colour ${c}`} aria-pressed=${String(c === color)} onClick=${() => setColor(c)}></button>`)}
-            <input type="color" value=${color} aria-label="Custom colour" data-tip="Any other colour" onInput=${(e) => setColor(e.target.value)} style="width:28px;height:24px;padding:0;border:0;background:none" /></div>
-        <//>
-        <${Field} label="Your tail" group=${true}>
-          <div class="livery-preview" aria-label="Livery preview">
-            <${TailFin} color=${color} code=${code || '··'} size=${56} />
-            <div style="min-width:0"><div class="nm ellipsis">${name.trim() || 'Your airline'}</div>
-              <div class="row tight nowrap"><span class="code muted">${code || '··'}</span><${TailFin} color=${color} code=${code} size=${16} /><span class="muted xs">as it appears in tables</span></div></div>
-          </div>
-        <//>
       </div>
+      <h4 class="mt-3 mb-2" data-tip=${tipText('Livery', 'Your colours, tail and fuselage paint: how the airline looks on the map, in every chart and table, and on its aircraft.', { note: 'Looks only: no effect on costs or demand. The owner can repaint at any time (Game › Airline identity); the 2-character code is fixed at founding.' })}>Livery</h4>
+      <${LiveryDesigner} value=${liv} onChange=${setLiv} code=${code} name=${name} model=${chosen?.fleet?.[0]?.[0]} />
     <//>
 
     <${Panel}>

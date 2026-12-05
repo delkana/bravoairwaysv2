@@ -550,10 +550,25 @@ a.kpi[data-tip] { cursor: pointer; }
 .gl-item dt { font-weight: 650; }
 .gl-item dd { margin: 1px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
 .gl-rows { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); margin-top: 3px; font-size: var(--fs-xs); }
-/* wizard: livery preview */
-.livery-preview { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
-.livery-preview .nm { font-size: var(--fs-lg); font-weight: 750; min-width: 0; }
-.livery-preview .plane-ico { color: var(--text-2); }
+/* livery designer (founding wizard, Game › Edit identity): a live preview beside the colours, tail designs, symbols and fuselage paints */
+.livery-designer { display: grid; grid-template-columns: minmax(230px, 290px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.lv-stage { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; position: sticky; top: var(--sp-3); }
+.lv-stage .nm { font-size: var(--fs-lg); font-weight: 750; min-width: 0; margin-bottom: 4px; }
+.lv-opts { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.lv-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lv-lab { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-sm); }
+.lv-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+.lv-opt { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); cursor: pointer; }
+.lv-opt.wide { width: auto; height: auto; padding: 6px 8px 4px; gap: 2px; color: var(--text-2); justify-items: center; }
+.lv-opt:hover { border-color: var(--border-strong); background: var(--surface-3); }
+.lv-opt[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2) inset; background: var(--accent-2-soft); }
+.lv-row .swatch { width: 22px; height: 22px; border-radius: 5px; box-shadow: 0 0 0 1px var(--border-strong); }
+.lv-row .swatch[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset, 0 0 0 1px var(--text); }
+.lv-row input[type="color"] { width: 28px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.lv-auto { height: 22px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: none; color: var(--text-2); font-size: var(--fs-xs); cursor: pointer; }
+.lv-auto[aria-pressed="true"] { background: var(--invert-bg); color: var(--invert-text); border-color: var(--invert-bg); }
+.lv-check { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--text-2); font-size: var(--fs-sm); cursor: pointer; }
+@media (max-width: 760px) { .livery-designer { grid-template-columns: 1fr; } .lv-stage { position: static; } }
 
 /* deputy presets (Home's checklist, Commercial › Deputies): three choice cards */
 .dep-presets { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }

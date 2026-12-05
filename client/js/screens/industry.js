@@ -3,7 +3,7 @@ import { html, useState, useMemo, useEffect } from '/vendor/preact.mjs';
 import { go, money, usd, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, airport, aircraft, airlineById, plural, groupBy, yearOf, apCode, apCodeAlt, pairCode, airportLabel, apSearch, airlineCode, getStore } from '../lib.js';
 import { cx, Panel, Btn, Tabs, PillTabs, Badge, Money, Code, AirlineTag, DataTable, LineChart, BarChart, Modal, TextField, NumberField, Select, Toggle, AirportPicker, EmptyState, confirmDialog, TailFin, airlineTip, tip as tipText } from '../ui.js';
 import { gloss, glossShort, Term } from '../glossary.js';
-import { PlaneIcon, planeTip, CompanyHistory, Trophies, FrontPage, historyOf } from '../gfx.js';
+import { PlaneIcon, planeTip, CompanyHistory, Trophies, FrontPage, historyOf, LiveryPlane } from '../gfx.js';
 import { StyleBadge, StyleStrip, PositionChart } from './_rcpf.js';
 
 const ARCH = { trunk: 'Trunk', local: 'Local service', startup: 'Startup' };
@@ -56,6 +56,8 @@ function Profile({ a, st, onClose }) {
         ${a.alliance && html`<${Badge} kind="info" tip=${gloss('alliance')}>${a.alliance}<//>`}
         <${StyleBadge} airline=${a} />
         <${Trophies} airline=${a} max=${6} />
+        <span class="spacer"></span>
+        <${LiveryPlane} airline=${a} model=${fleetBy[0]?.[0]} width=${150} tip=${tipText(`${a.name}: livery`, 'Its paint on the type it flies most.')} />
       </div>
       <div class="row loose top">
         ${stat('Stake index', a.dead ? '—' : num(a.idx), gloss('stake'))}

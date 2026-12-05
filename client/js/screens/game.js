@@ -1,9 +1,9 @@
 // Game: members and invite codes, chat, host tools, the activity log and the handbook.
-import { html, useState, useEffect, useRef } from '/vendor/preact.mjs';
+import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { go, money, pct, num, dateOf, dateShort, realTimeFor, deadlineLabel, yearOf, monthOf, plural, ago, useNow, MODE_LABEL, EVENT_MODES, airlineCode, airlineIdent } from '../lib.js';
 import { Panel, Btn, Tabs, PillTabs, Badge, AirlineTag, DataTable, Field, TextField, NumberField, Select, Toggle, CopyCode, Countdown, EmptyState, Modal, CodeToggle, confirmDialog, confirmAdvance, TailFin, tip as tipText } from '../ui.js';
 import { gloss, Term, GlossaryList } from '../glossary.js';
-import { CompanyHistory, Trophies, historyOf } from '../gfx.js';
+import { CompanyHistory, Trophies, historyOf, LiveryDesigner, LiveryPlane, liveryPayload } from '../gfx.js';
 
 const ROLE = { owner: 'Owner', manager: 'Manager', observer: 'Observer' };
 const ROLE_TIP = { owner: 'Founded the airline: everything a manager can do, plus issuing shares, editing the identity and managing members.', manager: 'Can give every order except issuing shares and managing members.', observer: 'Can look at everything and give no orders.' };
@@ -32,16 +32,21 @@ function Chat({ store }) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// airline identity: IATA code (fixed at founding) · ICAO designator · radio callsign, and the livery colour
+// airline identity: IATA code (fixed at founding) · ICAO designator · radio callsign, and the livery (colours, tail, fuselage paint)
 // ---------------------------------------------------------------------------------------------------
+/** the type an airline flies most of: the aircraft its livery is shown on */
+const flagshipOf = (me) => { const n = new Map(); for (const p of me.fleet || []) n.set(p.model, (n.get(p.model) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
 const ICAO_ERR = 'The ICAO code must be exactly three letters.';
 const CALLSIGN_ERR = 'The callsign must be 2 to 18 characters.';
-/** owner only: edit the ICAO designator, the radio callsign and the livery colour; only changed fields are sent */
+/** owner only: edit the ICAO designator, the radio callsign and the livery; only changed fields are sent (the livery goes whole) */
 function IdentityModal({ store, me, onClose }) {
   const icao0 = me.icao || '', callsign0 = me.callsign || '', color0 = me.color || '';
   const [icao, setIcao] = useState(icao0);
   const [callsign, setCallsign] = useState(callsign0);
-  const [color, setColor] = useState(color0);
+  const flagship = flagshipOf(me);
+  const liv0 = useMemo(() => ({ ...(me.livery || {}), color: color0 }), [me.id]);
+  const [liv, setLiv] = useState(liv0);
+  const color = liv.color || '';
   const [tried, setTried] = useState(false);
   const [error, setError] = useState(null); // the server's refusal, shown in the form
   const [, redraw] = useState(0);
@@ -50,7 +55,8 @@ function IdentityModal({ store, me, onClose }) {
   const cs = callsign.trim();
   const icaoBad = !/^[A-Z]{3}$/.test(icao), csBad = cs.length < 2 || cs.length > 18;
   const colorChanged = HEX.test(color) && color.toLowerCase() !== color0.toLowerCase();
-  const changed = icao !== icao0 || cs !== callsign0 || colorChanged;
+  const livery = liveryPayload(liv), liveryChanged = JSON.stringify(livery) !== JSON.stringify(liveryPayload(liv0));
+  const changed = icao !== icao0 || cs !== callsign0 || colorChanged || liveryChanged;
   const saving = useRef(false);
   const save = async () => {
     setTried(true);
@@ -59,6 +65,7 @@ function IdentityModal({ store, me, onClose }) {
     if (icao !== icao0) action.icao = icao;
     if (cs !== callsign0) action.callsign = cs;
     if (colorChanged) action.color = color;
+    if (liveryChanged) action.livery = livery;
     if (Object.keys(action).length === 1) { onClose(); return; }
     setError(null); saving.current = true;
     const r = await store.act(action);
@@ -66,10 +73,10 @@ function IdentityModal({ store, me, onClose }) {
     if (r?.ok) onClose(); else setError(r?.error || 'The identity could not be saved.'); // the form stays open with the server's reason
   };
   const preview = { code: me.code, icao: icao || null, callsign: cs || null };
-  return html`<${Modal} title="Edit identity" onClose=${onClose} footer=${html`<span class="muted small" style="align-self:center">${changed ? '' : 'Nothing changed yet'}</span><span class="spacer"></span><${Btn} onClick=${onClose}>Cancel<//><${Btn} kind="primary" tip="Applies at once for everyone. Free, and you can change it again whenever you like." tipPos="top" onClick=${save}>Save<//>`}>
+  return html`<${Modal} wide=${true} title="Edit identity" onClose=${onClose} footer=${html`<span class="muted small" style="align-self:center">${changed ? '' : 'Nothing changed yet'}</span><span class="spacer"></span><${Btn} onClick=${onClose}>Cancel<//><${Btn} kind="primary" tip="Applies at once for everyone. Free, and you can change it again whenever you like." tipPos="top" onClick=${save}>Save<//>`}>
     <div class="col loose">
       <div class="row nowrap">
-        <${TailFin} color=${HEX.test(color) ? color : me.color} code=${me.code} size=${48} />
+        <${TailFin} color=${HEX.test(color) ? color : me.color} code=${me.code} livery=${liv} size=${48} />
         <div style="min-width:0"><div class="big strong ellipsis">${me.name}</div><div class="mono dim">${airlineIdent(preview)}</div></div>
       </div>
       ${error && html`<div class="banner bad" role="alert"><span class="ico">!</span><div>${error}</div></div>`}
@@ -79,9 +86,8 @@ function IdentityModal({ store, me, onClose }) {
       <${TextField} label="Radio callsign" value=${callsign} mono=${true} maxlength="18" autocapitalize="characters" autocomplete="off" spellcheck=${false} placeholder="GATEWAY"
         onInput=${typed(setCallsign, (v) => v.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 18))} onEnter=${save}
         error=${csBad && (tried || cs !== callsign0) ? CALLSIGN_ERR : undefined} hint="What controllers call you: 2 to 18 letters, digits and spaces." />
-      <${Field} label="Livery colour" hint="Your colour on the map, in charts, in the standings and on your tail fin. The fin’s stripe pattern comes from your code and stays.">
-        <input type="color" value=${HEX.test(color) ? color : '#808080'} onInput=${(e) => { setColor(e.target.value); setError(null); }} style="width:56px;height:28px;padding:0;border:0;background:none;cursor:pointer" />
-      <//>
+      <div><h4 class="mb-2">Livery</h4>
+        <${LiveryDesigner} value=${liv} onChange=${(v) => { setLiv(v); setError(null); }} code=${me.code} name=${me.name} model=${flagship} /></div>
       <p class="muted small">The two-character code ${me.code ? html`<span class="code">${me.code}</span> ` : ''}was fixed at founding and cannot be changed.</p>
     </div>
   <//>`;
@@ -105,15 +111,17 @@ function IdentityPanel({ store, me }) {
   const ident = airlineIdent(me);
   const pub = (store.game.airlines || []).find((a) => a.id === me.id) || me, rec = { ...pub, name: me.name, foundedT: pub.foundedT ?? me.foundedT };
   const nHist = historyOf(rec).length;
-  return html`<${Panel} title="Airline identity" actions=${html`<${Trophies} airline=${rec} max=${3} />${owner && html`<${Btn} small=${true} tip="Change the ICAO code, the radio callsign and the livery colour. Free; the 2-character code is fixed." tipPos="left" onClick=${() => setEditing(true)}>Edit identity<//>`}`}>
+  return html`<${Panel} title="Airline identity" actions=${html`<${Trophies} airline=${rec} max=${3} />${owner && html`<${Btn} small=${true} tip="Change the ICAO code, the radio callsign and the livery: colours, tail design and symbol, fuselage paint. Free; the 2-character code is fixed." tipPos="left" onClick=${() => setEditing(true)}>Edit identity<//>`}`}>
     <div class="row nowrap">
       <${TailFin} airline=${me} size=${48} />
       <div style="min-width:0">
         <div class="big strong ellipsis">${me.name}</div>
         <div class="mono dim" data-tip=${tipText('Identity', ['IATA code', me.code], ['ICAO code', me.icao || 'not set'], ['Radio callsign', me.callsign || 'not set'], { note: 'The top bar’s IATA | ICAO switch chooses which codes the game shows you.' })}>${ident || '—'}</div>
       </div>
+      <span class="spacer"></span>
+      <${LiveryPlane} airline=${me} model=${flagshipOf(me)} width=${190} tip=${tipText('Your livery', 'The airline’s paint on the type it flies most.', owner ? { note: 'Edit identity changes the colours, the tail and the fuselage paint.' } : null)} />
     </div>
-    <p class="muted small mt-2">IATA code · ICAO code · radio callsign${!me.icao || !me.callsign ? `. No ${[!me.icao && 'ICAO code', !me.callsign && 'callsign'].filter(Boolean).join(' or ')} has been set yet` : ''}. ${owner ? 'As the owner you can change the ICAO code, the callsign and the livery colour.' : 'Only the owner can change the airline’s identity.'}</p>
+    <p class="muted small mt-2">IATA code · ICAO code · radio callsign${!me.icao || !me.callsign ? `. No ${[!me.icao && 'ICAO code', !me.callsign && 'callsign'].filter(Boolean).join(' or ')} has been set yet` : ''}. ${owner ? 'As the owner you can change the ICAO code, the callsign and the livery (colours, tail and fuselage paint).' : 'Only the owner can change the airline’s identity.'}</p>
     ${nHist > 1 && html`<h4 class="mt-3 mb-2">Company history</h4><${CompanyHistory} airline=${rec} limit=${6} />`}
     ${editing && owner && html`<${IdentityModal} store=${store} me=${me} onClose=${() => setEditing(false)} />`}
   <//>`;

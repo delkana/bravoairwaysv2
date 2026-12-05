@@ -5,13 +5,14 @@ import {
   Panel, Btn, PillTabs, Tabs, Field, TextField, NumberField, SliderField, Select, Toggle, AirportPicker, AircraftPicker, MenuBtn, Badge, Money, Code, Pair, CodeToggle, CopyCode, Tooltip, Meter, Why,
   DataTable, Sparkline, LineChart, BarChart, StackedBars, Donut, Waterfall, KpiTile, Modal, EmptyState, Overlays, toast, confirmDialog, SERIES, tip, Info, TailFin,
 } from './ui.js';
-import { PlaneIcon, PLANE_CLASS, planeClass, planeTip, SeasonStrip, CompanyHistory, FrontPage, Trophies } from './gfx.js';
+import { PlaneIcon, PLANE_CLASS, planeClass, planeTip, SeasonStrip, CompanyHistory, FrontPage, Trophies, LiveryPlane, LiveryDesigner } from './gfx.js';
 import { gloss, Term, GlossaryList } from './glossary.js';
 
 function Gallery() {
   const store = useStore();
   const [tab, setTab] = useState('b');
   const [ap, setAp] = useState('STL');
+  const [liv, setLiv] = useState({ color: '#2a78d6', c2: '#ffffff', pat: 'sweep', sym: 'star', body: 'cheat' });
   const [ac, setAc] = useState('B722');
   const [n, setN] = useState(45);
   const [s, setS] = useState(0.9);
@@ -106,6 +107,10 @@ function Gallery() {
       <//>
       <${Panel} class="c6" title="Tail fins" sub="TailFin: deterministic per airline">
         <div class="row">${[['#e8743b', 'GW', 'ah'], ['#3a8ee6', 'RM', 'a1g'], ['#3fb27f', 'CX', 'a1w'], ['#c98500', 'SK', 'b2'], ['#b0b0a8', 'NA', 'c9'], ['#6250d6', 'PA', 'd4'], ['#e34948', 'TW', 'e5']].map(([c, code, id]) => html`<span class="row tight" key=${id}><${TailFin} color=${c} code=${code} seed=${id} size=${40} /><${TailFin} color=${c} code=${code} seed=${id} size=${26} /><${TailFin} color=${c} code=${code} seed=${id} size=${16} /></span>`)}</div>
+      <//>
+      <${Panel} class="c12" title="Liveries" sub="LiveryDesigner edits { color, pat, sym, c2, c3, tag, body }; TailFin and LiveryPlane draw it">
+        <${LiveryDesigner} value=${liv} onChange=${setLiv} code="GW" name="Gateway Air" model=${ac} />
+        <div class="row loose mt-3">${Object.keys(PLANE_CLASS).map((k) => html`<${LiveryPlane} key=${k} cls=${k} color=${liv.color} code="GW" livery=${liv} width=${150} />`)}</div>
       <//>
       <${Panel} class="c12" title="Aircraft silhouettes" sub="PlaneIcon: one drawing per broad class, chosen from static data">
         <div class="row loose">${Object.entries(PLANE_CLASS).map(([k, label]) => html`<span class="col tight" key=${k} style="align-items:flex-start"><${PlaneIcon} cls=${k} width=${110} /><span class="muted xs">${label}</span></span>`)}</div>

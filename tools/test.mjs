@@ -476,3 +476,21 @@ test('a spare of a sister type covers a grounded aircraft with its own seats', a
   assert.equal(ops.flights.filter((f) => f.planeId === p.id).length, 0, 'with no spare the flights are cancelled');
   assert.ok(ops.cancelledTails >= 1);
 });
+
+test('livery: founding and the identity action keep well-formed designs and colours, and publish them', () => {
+  const g = mk(), u = user(1);
+  const a = foundAirline(g, u, { name: 'Paint Air', code: 'PT', ctry: 'US', home: 'STL', archetype: 'trunk', preset: fleetPresets('trunk')[0].id, color: '#199e70',
+    livery: { pat: 'sweep', sym: 'star', body: 'twin', c2: '#FFFFFF', c3: 'red', tag: false, junk: '<svg>', extra: { a: 1 } } });
+  assert.deepEqual(a.livery, { pat: 'sweep', sym: 'star', body: 'twin', c2: '#ffffff', tag: false }); // bad colour and unknown fields dropped
+  assert.equal(foundAirline(g, user(2), { name: 'Plain Air', code: 'PL', ctry: 'US', home: 'DEN', archetype: 'local', preset: fleetPresets('local')[0].id }).livery, null);
+  ok(applyAction(g, a, u, { type: 'identity', livery: { pat: 'chevron', sym: 'leaf', c3: '#d9aa2b' } }));
+  assert.deepEqual(a.livery, { pat: 'chevron', sym: 'leaf', c3: '#d9aa2b' }); // sent whole: the old trim and fuselage are gone
+  assert.equal(a.icao.length, 3);
+  ok(applyAction(g, a, u, { type: 'identity', color: '#2a78d6' })); // a colour-only edit leaves the livery alone
+  assert.equal(a.livery.pat, 'chevron'); assert.equal(a.color, '#2a78d6');
+  const v = buildView(g, u);
+  assert.deepEqual(v.me.livery, a.livery);
+  assert.deepEqual(v.airlines.find((x) => x.id === a.id).livery, a.livery);
+  ok(applyAction(g, a, u, { type: 'identity', livery: { pat: 'DROP TABLE', sym: 7 } }));
+  assert.equal(a.livery, null);
+});

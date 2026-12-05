@@ -6,7 +6,7 @@ import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { api, go, href, money, pct, num, cents, dateShort, deadlineLabel, aircraft, plural, sum, clamp, apCode } from '../lib.js';
 import { cx, Panel, Btn, PillTabs, Badge, DataTable, NumberField, Select, Toggle, TextField, EmptyState, confirmDialog, tip } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
-import { PlaneIcon, planeTip } from '../gfx.js';
+import { PlaneIcon, MyPlane, planeTip } from '../gfx.js';
 import { NM_PER_MI, shortModel, useLoad } from './_nsf.js';
 
 const famOf = (model) => aircraft(model)?.family || model;
@@ -327,7 +327,7 @@ function SellView({ store, kit }) {
         empty=${idleOnly ? 'No idle aircraft: everything you have is flying.' : 'You have no aircraft.'}
         columns=${[
           { key: 'reg', label: 'Tail', render: (p) => html`<a class="linkcode mono" href=${href('fleet', 'aircraft', p.id)}>${p.reg}</a>` },
-          { key: 'model', label: 'Type', sort: (p) => aircraft(p.model)?.name, render: (p) => html`<span class="plane-cell" data-tip=${planeTip(p.model)}><${PlaneIcon} model=${p.model} width=${40} /><span>${shortModel(p.model)}</span></span>` },
+          { key: 'model', label: 'Type', sort: (p) => aircraft(p.model)?.name, render: (p) => html`<span class="plane-cell" data-tip=${planeTip(p.model)}><${MyPlane} model=${p.model} width=${40} /><span>${shortModel(p.model)}</span></span>` },
           { key: 'age', label: 'Age', align: 'right', format: (v) => `${num(v, 1)} y` },
           { key: 'use', label: 'Now', sort: (p) => (isIdle(p) ? 0 : p.chain?.length ? 1 + (p.blockDay || 0) : 0.5), render: (p) => (isIdle(p) ? html`<${Badge} kind="warn" tip="No timetable: it earns nothing">idle<//>` : p.chain?.length ? html`flying ${num(p.blockDay, 1)} h a day` : html`<span class="muted">${p.status}</span>`) },
           { key: 'own', label: 'Yours?', sort: (p) => p.own, render: (p) => (p.own === 'lease' ? html`leased until ${dateShort(p.lease?.endT)} <span class="muted">· ${money(p.lease?.rent)}/mo</span>` : 'owned') },
@@ -346,7 +346,7 @@ function Listings({ store, mine }) {
   return html`<${Panel} flush=${true} class="mb-3" title="Your aircraft for sale" sub="Listed at your price, waiting for a buyer">
     <${DataTable} rows=${mine} empty="You have nothing listed."
       columns=${[
-        { key: 'model', label: 'Type', sort: (L) => aircraft(L.model)?.name, render: (L) => html`<span class="plane-cell"><${PlaneIcon} model=${L.model} width=${40} /><span>${aircraft(L.model)?.name || L.model}</span></span>` },
+        { key: 'model', label: 'Type', sort: (L) => aircraft(L.model)?.name, render: (L) => html`<span class="plane-cell"><${MyPlane} model=${L.model} width=${40} /><span>${aircraft(L.model)?.name || L.model}</span></span>` },
         { key: 'age', label: 'Age', align: 'right', format: (v) => `${num(v, 1)} y` },
         { key: 'ask', label: 'Your price', align: 'right', format: (v) => money(v), tip: gloss('listing') },
         { key: 'value', label: 'Appraised', align: 'right', format: (v) => money(v), tip: gloss('appraisal') },

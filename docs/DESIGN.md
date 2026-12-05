@@ -438,7 +438,8 @@ Tools
   classes, widebodies, twins, two-pilot cockpits, by manufacturer. Click toggles a group,
   shift-click shows only it.
 - **Tooltips everywhere** through one layer, a 122-term glossary (Game › Handbook), tail-fin
-  badges, aircraft silhouettes, company history and trophies, a newspaper front page, a fleet
+  badges in each airline's own livery (base, trim and mark colours, 16 tail designs, 17 symbols, 8 fuselage paints:
+  chosen at founding, repainted free by the owner, looks only), aircraft silhouettes, company history and trophies, a newspaper front page, a fleet
   profile tab, and seasonality strips.
 - **Book a flight** ("Bravo Travel", `server/sim/booking.js`): a traveller's search across every
   airline's real timetable with fare ladders, advance-purchase and Saturday-night rules, era

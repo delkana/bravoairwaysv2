@@ -6,6 +6,7 @@ import { api, go, href, local, num, pct, hhmm, durMin, airport, aircraft, distan
 import { cx, Panel, Btn, Badge, Code, NumberField, MenuBtn, DataTable, EmptyState, Spinner, Tabs, useSize, confirmDialog, tip as tipText } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
 import { DAY, mod, pairKey, tzOf, toLocal, absLegs, routeIndex, shortModel, STATION_LABEL, stationsByDeps, defaultBase, TimeInput, useLoad, useCss } from './_nsf.js';
+import { MyPlane } from '../gfx.js';
 
 const LABEL_W = 208;
 const TREFS = [{ id: 'local', label: 'Local' }, { id: 'utc', label: 'UTC' }, { id: 'hub', label: 'Station' }];
@@ -193,9 +194,10 @@ function GanttRow({ row, ax, w, tref, apId, selected, onSelect, onRetime, onLock
   const vis = (a, b) => b > ax.start && a < ax.end;
   const bar = (key, a, b, cls, title, label) => { if (!vis(a, b)) return null; const l = Math.max(a, ax.start), r = Math.min(b, ax.end); return html`<i key=${key} class=${cls} title=${title} style=${{ left: ax.x(l) + '%', width: Math.max(0.05, ax.x(r) - ax.x(l)) + '%' }}>${label}</i>`; };
   return html`<div class=${cx('nsf-g-row', selected && 'sel', p.problem && 'problem')}>
-    <a class="nsf-g-label" href=${href('network', 'tail', p.id)} title=${labelTip}>
-      <span class="ellipsis"><b class="code">${p.reg}</b> <span class="dim">${shortModel(p.model)}</span></span>
-      <span class="xs muted nowrap">${num(p.blockDay, 1)} h${(p.days ?? 127) !== 127 ? ` · ${daysMaskLabel(p.days)}` : ''}${p.problem ? ' · not flying' : ''}${p.lock ? ' · locked' : ''}</span>
+    <a class="nsf-g-label plane" href=${href('network', 'tail', p.id)} title=${labelTip}>
+      <${MyPlane} model=${p.model} width=${36} />
+      <span class="nsf-g-txt"><span class="ellipsis"><b class="code">${p.reg}</b> <span class="dim">${shortModel(p.model)}</span></span>
+        <span class="xs muted nowrap">${num(p.blockDay, 1)} h${(p.days ?? 127) !== 127 ? ` · ${daysMaskLabel(p.days)}` : ''}${p.problem ? ' · not flying' : ''}${p.lock ? ' · locked' : ''}</span></span>
     </a>
     <button type="button" class=${cx('nsf-g-lock', p.lock && 'on')} aria-pressed=${String(!!p.lock)} aria-label=${`${p.lock ? 'Unlock' : 'Lock'} ${p.reg}`}
       data-tip=${tipText(p.lock ? `${p.reg} is locked` : `Lock ${p.reg}`, p.lock ? 'Align schedules to banks and the automatic assign tools leave this aircraft’s times alone. Click to unlock.' : 'A locked aircraft keeps its times when you align schedules to banks, and the automatic assign tools do not add flights to it.', { note: 'You can still retime or edit a locked aircraft yourself.' })}

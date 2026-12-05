@@ -224,9 +224,15 @@ a.nsf-g-label:hover .code { color: var(--accent); }
 /* ---------- tooltips and identity graphics added with the mouseover pass ---------- */
 .nsf-ed-head { display: flex; align-items: center; gap: var(--sp-3); padding: 2px 0 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
 .nsf-ed-head .plane-ico { color: var(--accent-2); cursor: help; }
+.nsf-ed-head .plane-livery { cursor: help; }
 .nsf-tail-head .l1 .nsf-type { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; }
 .nsf-tail-head .l1 .nsf-type .plane-ico { color: var(--muted); align-self: center; }
 .nsf-tail.sel .nsf-tail-head .l1 .nsf-type .plane-ico { color: var(--accent-2); }
+/* your aircraft wear the livery; the selected one is marked by its row (border and raised surface) */
+.nsf-tail-head .l1 .nsf-type .plane-livery { align-self: center; }
+.nsf-g-label.plane { flex-direction: row; align-items: center; justify-content: flex-start; gap: 7px; }
+.nsf-g-txt { display: flex; flex-direction: column; min-width: 0; }
+
 /* local against connecting passengers at a station: one two-part bar, values in text */
 .nsf-mix { border-top: 1px solid var(--border); padding-top: var(--sp-2); cursor: help; border-radius: var(--r-sm); }
 .nsf-mix .bar { display: flex; gap: 2px; height: 10px; margin: 5px 0; }

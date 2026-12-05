@@ -83,7 +83,7 @@ function unitOf(a) {
 const publicAirline = (game, a) => {
   const last = a.fin.m.at(-1);
   return {
-    id: a.id, name: a.name, code: a.code, icao: a.icao || null, callsign: a.callsign || null, color: a.color, ctry: a.ctry, home: a.home, archetype: a.archetype, dead: !!a.dead, away: !!a.away,
+    id: a.id, name: a.name, code: a.code, icao: a.icao || null, callsign: a.callsign || null, color: a.color, livery: a.livery || null, ctry: a.ctry, home: a.home, archetype: a.archetype, dead: !!a.dead, away: !!a.away,
     idx: Math.round(a.score.idx * 10) / 10, pts: a.score.pts, idxHist: a.score.hist.filter((_, i, h) => i % 3 === (h.length - 1) % 3),
     fleet: a.fleet.length, routes: a.routes.length, pax: last?.pax || 0, rev: last?.rev || 0, net: last?.net || 0, lf: last?.lf || 0, yield: last?.yield || 0, casm: last?.casm || 0, rasm: last?.rasm || 0,
     style: a.dead ? null : (({ score, label }) => ({ score, label }))(styleOf(game, a)), unit: unitOf(a),
@@ -166,7 +166,7 @@ export function buildView(game, user) {
     labor[k] = { ...g, mood: undefined, label: GROUPS[k], ask: g.union ? unionAsk(game, me, k) : null, open: g.open > 0 || (g.union && t >= g.endT), openMonths: g.open || 0 };
   }
   out.me = {
-    id: me.id, divPaid: Math.round(me.divPaid || 0), divKeep: (() => { const l = me.fin.m.slice(-12); return Math.round(Math.max(5e6 * cpi(t), (l.reduce((s, m) => s + (m.rev - m.net), 0) / Math.max(1, l.length)) * 4)); })(), name: me.name, code: me.code, icao: me.icao || null, callsign: me.callsign || null, color: me.color, ctry: me.ctry, home: me.home, archetype: me.archetype, preset: me.preset, foundedT: me.foundedT, invite: me.invite,
+    id: me.id, divPaid: Math.round(me.divPaid || 0), divKeep: (() => { const l = me.fin.m.slice(-12); return Math.round(Math.max(5e6 * cpi(t), (l.reduce((s, m) => s + (m.rev - m.net), 0) / Math.max(1, l.length)) * 4)); })(), name: me.name, code: me.code, icao: me.icao || null, callsign: me.callsign || null, color: me.color, livery: me.livery || null, ctry: me.ctry, home: me.home, archetype: me.archetype, preset: me.preset, foundedT: me.foundedT, invite: me.invite,
     role: me.members.find((m) => m.user === user.id)?.role, members: me.members,
     cash: Math.round(me.cash), revolver: me.revolver, loans: me.loans.map((l) => ({ ...l, principal: Math.round(l.principal), pay: Math.round(l.pay) })), debt: Math.round(totalDebt(me)), deposits: Math.round(me.deposits || 0),
     shares: me.shares, equity: Math.round(me.equity || me.stake0), mark: Math.round(markEquity(game, me)), price: me.price, credit: me.credit, issuedThisYear: me.issuedThisYear || 0,

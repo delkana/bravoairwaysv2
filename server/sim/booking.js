@@ -252,7 +252,7 @@ export function searchFlights(game, q) {
   };
   const amenities = (air, parts) => { const p = air.pol.product || {}; const longest = Math.max(...parts.map(({ f }) => f.blockH || (f.arr - f.dep) / 60)); return { meal: longest > (p.mealHrs ?? 99), drinks: !!p.drinks, ife: IFE[p.ife || 0]?.label || 'None', service: Math.round(serviceScore(air) * 10) / 10, ontime: Math.round((air.ontime || 0.8) * 100), rep: Math.round(air.rep || 50), bagFee: Math.round((air.pol.bagFee || 0) * c) }; };
   const byId = new Map(game.airlines.map((a) => [a.id, a]));
-  const pub = (air) => ({ id: air.id, name: air.name, code: air.code, icao: air.icao || null, callsign: air.callsign || null, color: air.color, alliance: air.alliance || null,
+  const pub = (air) => ({ id: air.id, name: air.name, code: air.code, icao: air.icao || null, callsign: air.callsign || null, color: air.color, livery: air.livery || null, alliance: air.alliance || null,
     partners: (air.codeshares || []).map((id) => byId.get(id)).filter((a) => a && !a.dead).map((a) => ({ id: a.id, name: a.name, code: a.code })) });
 
   for (const { air, flights } of book.lines) {
@@ -446,7 +446,7 @@ export function trackerFeed(game) {
   if (book._tracker) return book._tracker;
   const airlines = [], flights = [], types = [], typeIx = new Map();
   for (const { air, flights: fl } of book.lines) {
-    const ai = airlines.push({ id: air.id, name: air.name, code: air.code, icao: air.icao || null, callsign: air.callsign || null, color: air.color, ctry: air.ctry }) - 1;
+    const ai = airlines.push({ id: air.id, name: air.name, code: air.code, icao: air.icao || null, callsign: air.callsign || null, color: air.color, livery: air.livery || null, ctry: air.ctry }) - 1;
     const regOf = new Map(air.fleet.map((p) => [p.id, p.reg]));
     for (const f of fl) {
       const key = f.regFlight ? f.type.id : f.model;

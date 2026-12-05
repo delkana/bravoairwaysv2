@@ -498,34 +498,110 @@ export function CodeToggle({ small = true, tipPos = 'left' }) {
   </span>`;
 }
 
-// ----- airline identity: a generated tail fin in the airline's colour -----
+// ----- airline identity: a tail fin in the airline's colours -----
+// A livery is the base colour (airline.color: also the airline's colour on the map and in charts) plus airline.livery:
+// { pat (tail design), sym (tail symbol), c2 (trim colour), c3 (symbol and lettering colour), tag (false = no code on the fin), body (fuselage paint) }.
+// Every field is optional: what is missing is drawn as before (a design fixed by the 2-character code, washed trim, the code in white or dark ink).
 const FIN = 'M2.5,22 L11.5,3.6 Q12.3,2 14.2,2 H19.6 Q21.6,2 21.7,4 L22.4,22 Z';
-const FIN_MOTIFS = 5;
 let finSeq = 0;
 const finHash = (str) => { let h = 7; for (const ch of String(str || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+const HEX6 = /^#[0-9a-f]{6}$/i;
 /** true when a #rrggbb colour is light enough to need dark ink on it */
-const lightHex = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return false; const n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62; };
+export const lightHex = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return false; const n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62; };
+const r2 = (v) => Math.round(v * 100) / 100;
+const polar = (n, r0, r1, rot = -90) => Array.from({ length: n * 2 }, (_, i) => { const a = ((rot + (i * 180) / n) * Math.PI) / 180, r = i % 2 ? r1 : r0; return `${i ? 'L' : 'M'}${r2(r * Math.cos(a))},${r2(r * Math.sin(a))}`; }).join(' ') + ' Z';
+const DISC = (r) => `M${-r},0 A${r},${r} 0 1 0 ${r},0 A${r},${r} 0 1 0 ${-r},0 Z`;
+/** the founding palette: twelve base colours that stay apart on the map and in charts */
+export const LIVERY_COLORS = ['#d96b3a', '#2a78d6', '#199e70', '#c98500', '#d55181', '#6250d6', '#e34948', '#0e8f9e', '#7a8a2a', '#8a5a44', '#4d5d7a', '#b0b0a8'];
+/** paint for trim and symbols: neutrals and metallics first, then the base palette */
+export const TRIM_COLORS = ['#ffffff', '#ece5cf', '#c4c9d1', '#d9aa2b', '#15161a', '#1c2d5c', '#8c1d2c', '#0f5a3c', ...LIVERY_COLORS.slice(0, 8)];
+/** tail designs, drawn in the trim colour inside the fin (24 × 24 box): id → [label, path | 'fade'] */
+export const FIN_PATTERNS = {
+  solid: ['Solid', ''],
+  sash: ['Sash', 'M8.6,22 H12.8 L22.6,2 H18.4 Z'],
+  twin: ['Twin sash', 'M6.8,22 H9.2 L19,2 H16.6 Z M11.4,22 H13.8 L23.6,2 H21.2 Z'],
+  edge: ['Leading edge', 'M1,22 H6.6 L16.4,2 H10.8 Z'],
+  cap: ['Cap', 'M0,0 H24 V7.4 H0 Z'],
+  foot: ['Base band', 'M0,16.6 H24 V22 H0 Z'],
+  bars: ['Bars', 'M0,7.2 H24 V8.9 H0 Z M0,10.6 H24 V12.3 H0 Z'],
+  pins: ['Pinstripes', 'M0,5.4 H24 V6.3 H0 Z M0,7.9 H24 V8.8 H0 Z M0,10.4 H24 V11.3 H0 Z M0,12.9 H24 V13.8 H0 Z'],
+  split: ['Rudder', 'M17.6,0 H24 V22 H17.6 Z'],
+  rise: ['Wedge', 'M2,22 L24,9.5 V22 Z'],
+  chevron: ['Chevron', 'M3,22 L14.6,10.4 L26,22 V17 L14.6,5.6 L3,17 Z'],
+  rays: ['Sunburst', [6, 30, 54, 78].map((a) => { const p = (d) => `${r2(22.4 - 32 * Math.cos((d * Math.PI) / 180))},${r2(22 - 32 * Math.sin((d * Math.PI) / 180))}`; return `M22.4,22 L${p(a)} L${p(a + 12)} Z`; }).join(' ')],
+  wave: ['Wave', 'M0,15 C6,9 12,17 24,10 V14.5 C12,21.5 6,13.5 0,19.5 Z'],
+  sweep: ['Sweep', 'M2,22 Q15,19 20.4,2 H24 V8 Q18,22 10,22 Z'],
+  fade: ['Fade', 'fade'],
+  checks: ['Chequers', Array.from({ length: 30 }, (_, i) => { const r = Math.floor(i / 10), c = i % 10; return (r + c) % 2 ? '' : `M${r2(c * 2.4)},${r2(3.6 + r * 2.4)} h2.4 v2.4 h-2.4 Z`; }).join(' ')],
+};
+/** tail symbols, drawn in the mark colour in a unit box (−1…1): id → [label, path, 'line' when it is stroked rather than filled] */
+export const FIN_SYMBOLS = {
+  none: ['None', ''],
+  disc: ['Disc', DISC(1)],
+  ring: ['Ring', `${DISC(1)} ${DISC(0.58)}`],
+  star: ['Star', polar(5, 1.05, 0.44)],
+  compass: ['Compass star', polar(4, 1.08, 0.3)],
+  diamond: ['Diamond', 'M0,-1.05 L0.74,0 L0,1.05 L-0.74,0 Z'],
+  bird: ['Bird', 'M-1.1,-0.25 Q-0.5,-0.85 0,0 Q0.5,-0.85 1.1,-0.25 Q0.5,-0.35 0,0.7 Q-0.5,-0.35 -1.1,-0.25 Z'],
+  dart: ['Paper dart', 'M-1.05,0.05 L1.05,-0.9 L0.3,0.95 L-0.05,0.3 Z'],
+  sun: ['Sun', `${DISC(0.5)} ${Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a); return `M${r2(1.08 * c)},${r2(1.08 * s)} L${r2(0.66 * c - 0.17 * s)},${r2(0.66 * s + 0.17 * c)} L${r2(0.66 * c + 0.17 * s)},${r2(0.66 * s - 0.17 * c)} Z`; }).join(' ')}`],
+  moon: ['Crescent', 'M0.35,-0.95 A1,1 0 1 0 0.35,0.95 A0.78,0.78 0 1 1 0.35,-0.95 Z'],
+  globe: ['Globe', 'M-0.92,0 A0.92,0.92 0 1 0 0.92,0 A0.92,0.92 0 1 0 -0.92,0 Z M0,-0.92 A0.42,0.92 0 1 0 0,0.92 A0.42,0.92 0 1 0 0,-0.92 Z M-0.92,0 H0.92', 'line'],
+  leaf: ['Maple leaf', 'M0,-1.08 L0.18,-0.64 L0.42,-0.76 L0.34,-0.2 L0.62,-0.46 L0.7,-0.24 L1.02,-0.3 L0.88,0.02 L1.02,0.14 L0.5,0.5 L0.56,0.7 L0.08,0.62 L0.08,1.08 L-0.08,1.08 L-0.08,0.62 L-0.56,0.7 L-0.5,0.5 L-1.02,0.14 L-0.88,0.02 L-1.02,-0.3 L-0.7,-0.24 L-0.62,-0.46 L-0.34,-0.2 L-0.42,-0.76 L-0.18,-0.64 Z'],
+  bolt: ['Bolt', 'M0.3,-1.08 L-0.6,0.16 L-0.06,0.16 L-0.32,1.08 L0.6,-0.2 L0.06,-0.2 Z'],
+  crown: ['Crown', 'M-0.95,0.7 V-0.55 L-0.47,0 L0,-0.78 L0.47,0 L0.95,-0.55 V0.7 Z'],
+  peak: ['Peaks', 'M-1.08,0.72 L-0.32,-0.66 L0.1,0.04 L0.42,-0.34 L1.08,0.72 Z'],
+  heart: ['Heart', 'M0,0.95 C-1.5,-0.1 -0.75,-1.2 0,-0.4 C0.75,-1.2 1.5,-0.1 0,0.95 Z'],
+  cross: ['Cross', 'M-0.28,-0.95 H0.28 V-0.28 H0.95 V0.28 H0.28 V0.95 H-0.28 V0.28 H-0.95 V-0.28 H-0.28 Z'],
+};
+/** fuselage paint, for the painted aircraft (LiveryPlane in gfx.js): id → label */
+export const HULL_SCHEMES = { cheat: 'Cheatline', white: 'All white', twin: 'Twin stripe', metal: 'Bare metal', full: 'Full colour', belly: 'Coloured belly', top: 'Coloured top', tail: 'Painted tail cone' };
+// before liveries could be designed, the 2-character code picked one of five fins: airlines that never chose keep theirs
+const LEGACY = [['solid', 'none'], ['sash', 'none'], ['cap', 'none'], ['bars', 'none'], ['solid', 'disc']];
 /**
- * TailFin: the airline's livery badge — a tail fin in its colour with one of five stripe motifs (fixed per airline) and, from 26px up, its 2-letter code.
- * props: airline (public record or `me`: { id, code, color }) or color + code + seed, size (px, default 18), title (tooltip; none by default)
+ * liveryOf(airline, { color, code, seed, livery }) → the livery as drawn: { col (base), trim, mark (symbol), ink (lettering), pat, sym, tag, body, cd (the code), hex2 (the trim colour when one was chosen),
+ * halo (symbol and lettering get a keyline, because a chosen trim may run under them in their own colour) }.
+ * The overrides win over the airline's record (a preview while editing); fields nobody chose fall back to the fin the code gives.
  */
-export function TailFin({ airline, color, code, seed, size = 18, title, class: cls }) {
+export function liveryOf(airline, o = {}) {
+  const lv = o.livery || airline?.livery || {};
+  const col = o.color || airline?.color || 'var(--muted)', cd = String(o.code ?? airline?.code ?? '').slice(0, 2).toUpperCase();
+  const [pat0, sym0] = LEGACY[finHash(o.seed ?? (cd || airline?.id)) % LEGACY.length]; // from the code: fixed at founding, so the wizard's preview is the fin you get
+  const pat = FIN_PATTERNS[lv.pat] ? lv.pat : pat0, sym = FIN_SYMBOLS[lv.sym] ? lv.sym : sym0;
+  const hex2 = HEX6.test(lv.c2 || '') ? lv.c2 : null, hex3 = HEX6.test(lv.c3 || '') ? lv.c3 : null;
+  const light = lightHex(col), wash = light ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.3)';
+  const under = hex2 && (pat === 'foot' || pat === 'rise') ? hex2 : col; // what the lettering at the foot of the fin sits on
+  return { col, trim: hex2 || wash, hex2, mark: hex3 || (FIN_SYMBOLS[lv.sym] ? (light ? '#16160f' : '#ffffff') : wash), ink: hex3 || (lightHex(under) ? '#16160f' : '#ffffff'),
+    halo: !!hex2 && pat !== 'solid', pat, sym, tag: lv.tag !== false, body: HULL_SCHEMES[lv.body] ? lv.body : 'cheat', cd };
+}
+/** the tail design of a resolved livery, in the fin's 24 × 24 box (clip it to the fin). uid: a page-unique id for the gradient */
+export function finPattern(L, uid) {
+  const d = FIN_PATTERNS[L.pat]?.[1];
+  if (!d) return null;
+  if (d === 'fade') return html`<linearGradient id=${`fade-${uid}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0.05" stop-color=${L.trim} /><stop offset="0.85" stop-color=${L.trim} stop-opacity="0" /></linearGradient><rect x="0" y="0" width="24" height="24" fill=${`url(#fade-${uid})`} />`;
+  return html`<path d=${d} fill=${L.trim} />`;
+}
+const keyline = (c) => (lightHex(c) ? 'rgba(10,12,16,0.6)' : 'rgba(255,255,255,0.65)');
+/** the tail symbol of a resolved livery, centred on (x, y) with radius r */
+export function finSymbol(L, x, y, r) {
+  const s = FIN_SYMBOLS[L.sym];
+  if (!s || !s[1]) return null;
+  return html`<path d=${s[1]} transform=${`translate(${x},${y}) scale(${r})`} fill=${s[2] ? 'none' : L.mark} fill-rule="evenodd" stroke=${s[2] ? L.mark : L.halo ? keyline(L.mark) : undefined} stroke-width=${s[2] ? 0.2 : L.halo ? 0.16 : undefined} stroke-linejoin="round" paint-order="stroke" />`;
+}
+/**
+ * TailFin: the airline's livery badge — a tail fin in its colours with its tail design and symbol and, from 26px up, its 2-letter code.
+ * props: airline (public record or `me`: { id, code, color, livery }) or color + code + seed, livery (overrides the record: a preview), size (px, default 18), title (tooltip; none by default)
+ */
+export function TailFin({ airline, color, code, seed, livery, size = 18, title, class: cls }) {
   const id = useRef(0); if (!id.current) id.current = ++finSeq;
-  const col = color || airline?.color || 'var(--muted)', cd = String(code ?? airline?.code ?? '').slice(0, 2).toUpperCase();
-  const motif = finHash(seed ?? (cd || airline?.id)) % FIN_MOTIFS; // from the 2-character code: fixed at founding, so the wizard's preview is the fin you get
-  const light = lightHex(col), ink = light ? '#16160f' : '#ffffff', wash = light ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.3)';
-  const clip = `fin-${id.current}`, letters = size >= 26 && cd;
+  const L = liveryOf(airline, { color, code, seed, livery });
+  const clip = `fin-${id.current}`, letters = size >= 26 && L.tag && L.cd;
   return html`<svg class=${cx('fin', cls)} width=${size} height=${size} viewBox="0 0 24 24" role=${title ? 'img' : undefined} aria-label=${title ? String(title).split('\n')[0].replace(/^# /, '') : undefined} aria-hidden=${title ? undefined : 'true'} data-tip=${title || undefined} style="flex:none;display:block">
     <clipPath id=${clip}><path d=${FIN} /></clipPath>
-    <path d=${FIN} fill=${col} />
-    <g clip-path=${`url(#${clip})`} fill=${wash}>
-      ${motif === 1 && html`<path d="M8.6,22 L12.8,22 L21.8,3.6 L17.6,3.6 Z" />`}
-      ${motif === 2 && html`<rect x="0" y="0" width="24" height="7.4" />`}
-      ${motif === 3 && html`<path d="M0,7.2 H24 V8.9 H0 Z M0,10.6 H24 V12.3 H0 Z" />`}
-      ${motif === 4 && html`<circle cx="16" cy=${letters ? 9.4 : 12} r=${letters ? 3.6 : 4.4} />`}
-    </g>
+    <path d=${FIN} fill=${L.col} />
+    <g clip-path=${`url(#${clip})`}>${finPattern(L, id.current)}${letters ? finSymbol(L, 15.8, 9.4, 3.6) : finSymbol(L, 15.2, 12.6, 4.5)}</g>
     <path d=${FIN} fill="none" stroke="var(--border-strong)" stroke-width="0.8" stroke-linejoin="round" />
-    ${letters && html`<text x="15.2" y="19.8" text-anchor="middle" fill=${ink} style="font:800 7.2px var(--mono);letter-spacing:-0.02em">${cd}</text>`}
+    ${letters && html`<text x="15.2" y="19.8" text-anchor="middle" fill=${L.ink} stroke=${L.halo ? keyline(L.ink) : undefined} stroke-width=${L.halo ? 0.9 : undefined} stroke-linejoin="round" paint-order="stroke" style="font:800 7.2px var(--mono);letter-spacing:-0.02em">${L.cd}</text>`}
   </svg>`;
 }
 /**

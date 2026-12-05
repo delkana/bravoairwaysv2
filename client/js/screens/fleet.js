@@ -4,7 +4,7 @@ import { html, useState, useEffect, useMemo, useRef } from '/vendor/preact.mjs';
 import { api, go, href, local, airport, money, pct, num, cents, dateOf, dateShort, deadlineLabel, realTimeFor, aircraft, plural, sum, clamp, apCode, chainCode, pairCode, yearOf, tOf } from '../lib.js';
 import { cx, Panel, Btn, Tabs, PillTabs, Badge, Code, DataTable, AirlineTag, KpiTile, MenuBtn, Modal, NumberField, Select, Toggle, EmptyState, Spinner, TextField, StackedBars, BarChart, LineChart, Legend, useSize, confirmDialog, tip, showTip, hideTip, seriesColor } from '../ui.js';
 import { gloss, Term } from '../glossary.js';
-import { PlaneIcon, planeTip } from '../gfx.js';
+import { PlaneIcon, MyPlane, planeTip } from '../gfx.js';
 import { NM_PER_MI, absLegs, flightsPerDay, shortModel, pairKey, DayBar, useLoad, useCss } from './_nsf.js';
 import { RenewControl } from './_renew.js';
 import { ShopTab } from './_shop.js';
@@ -23,7 +23,8 @@ const earlyPenalty = (p, me, g, P) => (p.own !== 'lease' || !p.lease || (me?.ban
 /** tooltip of a disabled control: only the reason */
 const why = (text) => tip(null, { warn: text });
 /** type + silhouette for a table cell; the tooltip is the type's facts plus the rows given */
-const TypeCell = ({ model, label, strong, width = 44, extra = [] }) => html`<span class="plane-cell" data-tip=${planeTip(model, ...extra)}><${PlaneIcon} model=${model} width=${width} /><span class=${strong ? 'strong' : undefined}>${label ?? shortModel(model)}</span></span>`;
+// your own aircraft (flying, parked, on order) wear your livery; the market and the type catalogue keep the plain silhouette
+const TypeCell = ({ model, label, strong, width = 44, extra = [] }) => html`<span class="plane-cell" data-tip=${planeTip(model, ...extra)}><${MyPlane} model=${model} width=${width} /><span class=${strong ? 'strong' : undefined}>${label ?? shortModel(model)}</span></span>`;
 
 // =====================================================================================================
 // Aircraft
@@ -139,7 +140,7 @@ function SwapDialog({ store, planes, onClose }) {
 function PlaneDetail({ store, p }) {
   const st = store.game, me = store.me, g = st.game, m = aircraft(p.model), P = store.staticData?.params || {};
   const pen = earlyPenalty(p, me, g, P), idle = (me.fleet || []).filter((x) => (aircraft(x.model)?.family || x.model) === (aircraft(p.model)?.family || p.model) && x.status === 'active' && !x.chain?.length && x.id !== p.id).length;
-  return html`<${Panel} class="mb-3" title=${html`<span class="plane-cell" data-tip=${planeTip(p.model)}><${PlaneIcon} model=${p.model} width=${60} /><span><span class="code">${p.reg}</span> · ${m?.name || p.model}</span></span>`} sub=${p.chain?.length ? `based at ${apCode(p.base)}` : 'idle'}
+  return html`<${Panel} class="mb-3" title=${html`<span class="plane-cell" data-tip=${planeTip(p.model)}><${MyPlane} model=${p.model} width=${72} /><span><span class="code">${p.reg}</span> · ${m?.name || p.model}</span></span>`} sub=${p.chain?.length ? `based at ${apCode(p.base)}` : 'idle'}
     actions=${html`<${Btn} small=${true} kind="primary" tip=${gloss('tail', { note: 'Opens this aircraft in the Network editor.' })} tipPos="left" onClick=${() => go('network', 'tail', p.id)}>Edit timetable<//>${p.chain?.length > 0 && p.reg && html`<${Btn} small=${true} tip=${tip(`${p.reg} on the Flight tracker`, 'Where it is on a typical day of this month and the rest of its day, with the route it files.', { note: 'Shows last saved timetable; changes appear after the month runs or a refresh.' })} onClick=${() => go('track', 'tail', p.reg)}>Track<//>`}<${Btn} small=${true} tip=${gloss('cabin', { note: 'Opens the cabin editor with this aircraft ticked.' })} tipPos="left" onClick=${() => go('fleet', 'cabins', p.model, p.id)}>Edit cabin<//><button type="button" class="btn ghost sm icon" aria-label="Close" onClick=${() => go('fleet')}>✕</button>`}>
     <div class="nsf-plane">
       <dl class="dl"><dt><${Term} id="age">Age<//></dt><dd>${num(p.age, 1)} years</dd>
@@ -295,7 +296,7 @@ function AircraftTab({ store, planeId }) {
   const colByKey = Object.fromEntries(allCols.map((c) => [c.key, c]));
   const cols = (more ? ['reg', 'model', 'age', 'status', 'base', 'blockDay', 'fpd', 'own', 'value', 'checkT', 'seats', 'flags'] : ['reg', 'model', 'age', 'status', 'base', 'blockDay']).filter((k) => !(grouped && k === 'model')).map((k) => colByKey[k]);
   const groupHead = (model, rows) => { const e = byModel.find((x) => x.model === model), m = aircraft(model);
-    return html`<span class="fl-group"><${PlaneIcon} model=${model} width=${44} /><b>${m?.name || model}</b><span class="muted">${plural('aircraft', rows.length, 'aircraft')}${e && rows.length !== e.n ? ` of ${num(e.n)}` : ''} · average age ${num(sum(rows, (p) => p.age) / rows.length, 1)} · ${num(rows.filter((p) => p.chain?.length && !p.problem).length)} flying · ${num(rows.filter(isIdle).length)} idle</span>${e?.noSpare ? html`<${Badge} kind="warn">no spare<//>` : ''}</span>`; };
+    return html`<span class="fl-group"><${MyPlane} model=${model} width=${52} /><b>${m?.name || model}</b><span class="muted">${plural('aircraft', rows.length, 'aircraft')}${e && rows.length !== e.n ? ` of ${num(e.n)}` : ''} · average age ${num(sum(rows, (p) => p.age) / rows.length, 1)} · ${num(rows.filter((p) => p.chain?.length && !p.problem).length)} flying · ${num(rows.filter(isIdle).length)} idle</span>${e?.noSpare ? html`<${Badge} kind="warn">no spare<//>` : ''}</span>`; };
   // what needs the player, in plain words, each with its way out
   const attnN = (id) => ATTN.find((a) => a.id === id)?.n || 0;
   const showOnly = (id) => { setFilt(id); setTimeout(() => document.querySelector('.fl-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
@@ -427,7 +428,7 @@ function CabinsTab({ store, model, planeId }) {
   return html`<div>
     <div class="row mb-3"><${PillTabs} small=${true} tabs=${models.map((id) => ({ id, label: `${shortModel(id)} · ${fleet.filter((p) => p.model === id).length || 'on order'}` }))} value=${cur} onChange=${(id) => go('fleet', 'cabins', id)} /></div>
     <div class="grid">
-      <${Panel} class="c8" title=${html`<span class="plane-cell" data-tip=${planeTip(cur)}><${PlaneIcon} model=${cur} width=${60} /><span>${m.name} cabin</span></span>`} sub=${`${m.cat === 'WB' ? 'Widebody' : 'Narrowbody'} · room for up to ${num(Math.floor(area / A.Yd + 1e-6))} economy seats at a tight pitch`}
+      <${Panel} class="c8" title=${html`<span class="plane-cell" data-tip=${planeTip(cur)}><${MyPlane} model=${cur} width=${72} /><span>${m.name} cabin</span></span>`} sub=${`${m.cat === 'WB' ? 'Widebody' : 'Narrowbody'} · room for up to ${num(Math.floor(area / A.Yd + 1e-6))} economy seats at a tight pitch`}
         tip=${gloss('cabin', ['Floor area', `${num(area)} units`], ['One unit', 'a tight-pitch economy seat'], ['Refit, per aircraft', founding ? 'free in the founding phase' : money(newPrice(m, cpi) * (P.reconfigPct || 0))])}>
         <h4 class="mb-2">Pick a layout</h4>
         <div class="nsf-presets">${data.presets.map((p) => html`<button type="button" key=${p.id} class=${cx('card', sameCfg(p.cfg, c) && 'selected')} data-tip=${tip(p.label, [['First', p.cfg.F], ['Business', p.cfg.J], [m.cat === 'WB' ? 'Premium economy' : 'Extra legroom', p.cfg.W], ['Economy', p.cfg.Y]].filter((x) => x[1] > 0).map((x) => `${num(x[1])} ${x[0].toLowerCase()}`).join(' · ') + (p.cfg.dense ? ' at tight pitch' : ''), ['Seats', `${num(p.seats)}${curSeats ? ` (${p.seats - curSeats >= 0 ? '+' : '−'}${Math.abs(p.seats - curSeats)} vs now)` : ''}`], { note: 'Loads the layout into the editor. Nothing changes until you press Refit.' })} onClick=${() => setCfg({ ...p.cfg })}>
